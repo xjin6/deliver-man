@@ -1,0 +1,71 @@
+{
+  "id": "C01",
+  "sourceId": "osm:w509641361",
+  "name": "Shamian Christ Church",
+  "width": 13.012758903107326,
+  "naveDepth": 23.17850321362335,
+  "porchWidth": 3.7513876508165525,
+  "porchDepth": 3.6621450409260836,
+  "porchCenterX": -0.22544351724675038,
+  "parameters": {
+    "naveEaveM": 8.4,
+    "naveRidgeM": 10.7,
+    "towerTopM": 19.4
+  },
+  "heightStatus": "estimated",
+  "sideWindowReview": {
+    "photoId": "C01-d",
+    "epoch": "2009-04-17",
+    "visiblePerSide": 2,
+    "stationsFromNorthM": [
+      2.6,
+      6.6
+    ],
+    "segmentLengthM": 9.6,
+    "windowWidthM": 1.55,
+    "windowHeightM": 4.4,
+    "sillM": 1.2,
+    "dimensionStatus": "estimated",
+    "exteriorTrimVerified": false,
+    "totalWindowsPerSide": null,
+    "currentAppearanceVerified": false
+  },
+  "originalPlan": [
+    [
+      -6.506379451553663,
+      -11.589251606811676
+    ],
+    [
+      -6.506379451553663,
+      11.589251606811676
+    ],
+    [
+      -2.1011373426550266,
+      11.589251606811676
+    ],
+    [
+      -2.1011373426550266,
+      15.25139664773776
+    ],
+    [
+      1.6502503081615258,
+      15.25139664773776
+    ],
+    [
+      1.6502503081615258,
+      11.589251606811676
+    ],
+    [
+      6.506379451553663,
+      11.589251606811676
+    ],
+    [
+      6.506379451553663,
+      -11.589251606811676
+    ]
+  ],
+  "sourceAxisEastNorth": [
+    0.9997736334316957,
+    -0.02127632239804639
+  ]
+}

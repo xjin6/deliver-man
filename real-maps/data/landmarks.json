@@ -1,0 +1,56 @@
+{
+  "beijing": [
+    {
+      "id": "jinsong-area-one", "name": "Jinsong Area One", "kind": "residential",
+      "x": 104.62, "z": 90.81, "lon": 116.4525230, "lat": 39.8838821,
+      "osmId": "way/980766801", "sourceUrl": "https://www.openstreetmap.org/way/980766801", "license": "ODbL-1.0",
+      "description": "A residential courtyard in Jinsong. The map pin marks the center of the Area One grounds."
+    },
+    {
+      "id": "chuiyangliu-hospital", "name": "Chuiyangliu Hospital, Tsinghua University", "kind": "hospital",
+      "x": 208.50, "z": -62.90, "lon": 116.4537375, "lat": 39.8852665,
+      "osmId": "way/1318058592", "sourceUrl": "https://www.openstreetmap.org/way/1318058592", "license": "ODbL-1.0",
+      "description": "The hospital building at the northeastern end of this district."
+    }
+  ],
+  "shanghai": [
+    {
+      "id": "lanxi-youth-park", "name": "Lanxi Youth Park", "kind": "park",
+      "x": -197.57, "z": -133.38, "lon": 121.4002511, "lat": 31.2426530,
+      "osmId": "way/489341227", "sourceUrl": "https://www.openstreetmap.org/way/489341227", "license": "ODbL-1.0",
+      "description": "A neighborhood park northwest of Caoyang First Village."
+    },
+    {
+      "id": "caoyang-park", "name": "Caoyang Park", "kind": "park",
+      "x": 177.51, "z": -28.56, "lon": 121.4041884, "lat": 31.2417076,
+      "osmId": "way/1366526146", "sourceUrl": "https://www.openstreetmap.org/way/1366526146", "license": "ODbL-1.0",
+      "description": "A local park with water and walking paths."
+    }
+  ],
+  "guangzhou": [
+    {
+      "id": "shamian-christ-church", "name": "Shamian Christ Church", "kind": "church",
+      "x": -300.65, "z": -19.59, "lon": 113.2363151, "lat": 23.1096519,
+      "osmId": "way/509641361", "sourceUrl": "https://www.openstreetmap.org/way/509641361", "license": "ODbL-1.0",
+      "description": "60 Shamian South Street. Look for the bell tower above the south porch."
+    },
+    {
+      "id": "shamian-wanbao", "name": "Wanbao Building", "kind": "historic",
+      "x": 5.61, "z": -71.96, "lon": 113.2393047, "lat": 23.1101247,
+      "osmId": "way/352610312", "sourceUrl": "https://www.openstreetmap.org/way/352610312", "license": "ODbL-1.0",
+      "description": "46 Shamian Street. The mapped former name refers to the International Banking Corporation."
+    },
+    {
+      "id": "shamian-lourdes", "name": "Church of Our Lady of Lourdes", "kind": "church",
+      "x": 320.65, "z": -65.91, "lon": 113.2423802, "lat": 23.1100701,
+      "osmId": "way/392765468", "sourceUrl": "https://www.openstreetmap.org/way/392765468", "license": "ODbL-1.0",
+      "description": "14 Shamian Street. A Catholic church on the eastern side of the island."
+    },
+    {
+      "id": "shamian-park", "name": "Shamian Park", "kind": "park",
+      "x": 26.41, "z": 114.60, "lon": 113.2395078, "lat": 23.1084402,
+      "osmId": "way/352610332", "sourceUrl": "https://www.openstreetmap.org/way/352610332", "license": "ODbL-1.0",
+      "description": "A riverside park on the southern edge of Shamian Island."
+    }
+  ]
+}

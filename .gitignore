@@ -1,0 +1,8 @@
+node_modules/
+dist/
+bundle.js
+.DS_Store
+__pycache__/
+*.pyc
+.env
+.env.*
