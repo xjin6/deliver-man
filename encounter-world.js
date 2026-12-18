@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CITY } from './city3d.js';
 import { createCharacter } from './character-model.js';
+import { personFor } from './cast.js';
 import { createGateDesk, createParkedScooter, createPickupShelf, createTakeoutBag } from './encounter-props.js';
 import { createCourierRun } from './encounter-courier.js';
 
@@ -71,7 +72,7 @@ function marker() {
   return sprite;
 }
 
-export function createEncounterWorld(scene, { locations = [], colliders = [], district = null, crowd = null } = {}) {
+export function createEncounterWorld(scene, { locations = [], colliders = [], district = null, crowd = null, extraClear = null, parkScooter = null } = {}) {
   const root = new THREE.Group(); root.name = 'encounter-characters'; scene.add(root);
   const actors = [], roster = new Map(), props = [];
   let focusId = null, clock = 0;
@@ -94,7 +95,13 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
   function addActor(data, floor, heading, route) {
     const actor = data;
     actors.push(actor);
-    roster.set(actor.id, { actor, variant: actors.length - 1, floor, heading, route,
+    const identity=personFor((district?.region??'qinghe')+'/'+actor.id,actor.role==='courier'?'rider':actor.role);
+    if(actor.role==='courier'){
+      const team=actor.id==='rider-bay'?0:actor.id==='rider-market'?1:2;
+      identity.profile.helmet=[5,2,7][team];
+      identity.profile.shirt=[0x408aba,0xe34b42,0x9b76cd][team];
+    }
+    roster.set(actor.id, { actor, identity, variant: actors.length - 1, floor, heading, route,
       home: { x: actor.x, z: actor.z }, model: null, routeIndex: 0, restUntil: 0,
       reaction: null, nextPoseAt: 0, lastActive: false, returnPoint: null, travelled:0, poseDt:0 });
   }
@@ -116,16 +123,21 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
   for (const [index, site] of waitingCouriers.entries()) {
     const floor = floorAt(site,index === 0 ? .164 : .027);
     const bikeFloor=district ? district.groundHeight(site.bikeX,site.bikeZ) : floor;
-    addProp(createParkedScooter(), site.bikeX, site.bikeZ, bikeFloor, site.heading, [0, .04, .63, 1.97]);
+    if (parkScooter) parkScooter(site,index,bikeFloor);
+    else addProp(createParkedScooter(), site.bikeX, site.bikeZ, bikeFloor, site.heading, [0, .04, .63, 1.97]);
     addActor({ id: site.id, role: 'courier', name: site.name, locationId: null,
       placeName: site.placeName, x: site.x, z: site.z }, floor, index ? Math.PI : -.36,
     site.route.map(([x, z]) => ({ x, z })));
   }
   const teaShop = locations.find(place => place.id === 'r2');
   const mobile = teaShop ? createCourierRun(root, teaShop, actors.length, district, crowd) : null;
-  if (mobile) addActor(mobile.actor, floorAt(mobile.actor,.164), Math.PI, []);
+  if (mobile) {
+    addActor(mobile.actor, floorAt(mobile.actor,.164), Math.PI, []);
+    mobile.actor.identity=roster.get(mobile.actor.id).identity;
+  }
   const obstructions = colliders.concat(props);
   function accessible(a,b,padding=0) {
+    if (extraClear && !extraClear(a,b,padding)) return false;
     return (!district || district.clearSegment(a,b,padding)) && clearSegment(a,b,obstructions,padding);
   }
   crowd?.setWorldClear(accessible);
@@ -133,7 +145,7 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
     if (!Number.isFinite(position?.x) || !Number.isFinite(position?.z)) return null;
     let best = null, range = maxDistance;
     for (const actor of actors) {
-      if (actor.mounted) continue;
+      if (actor.mounted || actor.fallen || actor.fight) continue;
       const d = distance(actor, position);
       if (d > range || (filter && !filter(actor)) || !accessible(position, actor)) continue;
       best = actor; range = d;
@@ -142,8 +154,58 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
   }
   function react(actorId, motion, now, duration = .9) {
     const entry = roster.get(actorId);
-    if (!entry || !standingMotion.has(motion) || !Number.isFinite(now)) return;
+    if (!entry || entry.actor.fallen || !standingMotion.has(motion) || !Number.isFinite(now)) return;
     entry.reaction = { motion, until: now + Math.max(.08, duration) };
+  }
+  // Transfer the existing visible rig to physics. A conversation or the
+  // moving courier's pickup sequence retains ownership until it finishes.
+  function beginFall(id) {
+    const entry = roster.get(id);
+    if (!entry?.model?.group.visible || entry.lastActive || entry.actor.fight) return null;
+    const { actor, model } = entry;
+    if (actor === mobile?.actor || actor.mounted || actor.fallen) return null;
+    actor.fallen = true;
+    entry.returnPoint ??= { x:actor.x, z:actor.z };
+    entry.reaction = null;
+    if (focusId === id) {
+      focusId = null;
+      if (bubble) bubble.visible = false;
+    }
+    return { actor, model };
+  }
+  function finishFall(id, point) {
+    const entry = roster.get(id);
+    if (!entry?.actor.fallen) return;
+    const { actor, model } = entry;
+    delete actor.fallen;
+    actor.x = point.x; actor.z = point.z;
+    entry.travelled = entry.poseDt = entry.nextPoseAt = 0;
+    entry.restUntil = clock + .65;
+    const lift = floorAt(actor, streetLevel(actor,entry.floor));
+    model.group.position.set(actor.x,lift,actor.z);
+    model.group.rotation.set(0,entry.yaw,0);
+    model.secondaryMotion?.reset();
+    model.update(clock + entry.variant * .79, { motion:'idle', speed:0 });
+    crowd?.set(id,actor,{ heading:entry.yaw });
+  }
+  function setFight(id, control) {
+    const entry=roster.get(id);
+    if(!entry) return false;
+    const {actor}=entry;
+    if(!control) {
+      if(actor.fight) {
+        delete actor.fight;
+        entry.restUntil=clock+1.15;
+        entry.nextPoseAt=0;
+      }
+      return true;
+    }
+    if(actor.fallen || actor.mounted || entry.lastActive) return false;
+    entry.returnPoint ??= {x:actor.x,z:actor.z};
+    entry.reaction=null;
+    actor.fight=control;
+    if(focusId===id) focusId=null;
+    return true;
   }
   function reset() {
     focusId = null; clock = 0;
@@ -151,6 +213,8 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
     crowd?.remove('rider-loop-bike');
     for (const entry of roster.values()) {
       const { actor, home } = entry;
+      delete actor.fallen;
+      delete actor.fight;
       Object.assign(actor, home);
       if (crowd && actor!==mobile?.actor) {
         const start=crowd.resolve(actor.id,actor,0,0);
@@ -188,6 +252,7 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
     const participant = roster.get(encounter?.actorId)?.actor;
     for (const entry of roster.values()) {
       const { actor } = entry;
+      if (actor.fallen) continue;
       if (actor.mounted) {
         if (entry.model) entry.model.group.visible = false;
         continue;
@@ -199,8 +264,13 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
       let motion = 'idle', yaw = entry.heading;
       const localTime = now + entry.variant * .79;
       if (entry.reaction && now >= entry.reaction.until) entry.reaction = null;
-      const yielding = !active && crowd?.giveWay(actor.id,actor,delta*1.35);
-      if(yielding) {
+      const fighting=actor.fight;
+      const yielding = !active && !fighting && crowd?.giveWay(actor.id,actor,delta*1.35);
+      if(fighting) {
+        actor.x=fighting.x;actor.z=fighting.z;
+        yaw=fighting.heading;
+        motion=fighting.speed>.04?'walk':'idle';
+      } else if(yielding) {
         entry.returnPoint ??= {x:actor.x,z:actor.z};
         actor.x=yielding.x;actor.z=yielding.z;
         motion='walk';
@@ -256,20 +326,20 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
       }
       const step=Math.hypot(actor.x-oldX,actor.z-oldZ);
       const speed=delta>0?step/delta:0;
-      if(step>.001) yaw=facing(actor.x-oldX,actor.z-oldZ);
+      if(step>.001 && !fighting) yaw=facing(actor.x-oldX,actor.z-oldZ);
       entry.travelled+=step;entry.poseDt+=delta;
-      crowd?.set(actor.id,actor,{speed,heading:yaw});
-      if (entry.reaction) motion = entry.reaction.motion;
+      if(!fighting) crowd?.set(actor.id,actor,{speed,heading:yaw});
+      if (entry.reaction && !fighting) motion = entry.reaction.motion;
       entry.lastActive = active;
       const turn = Math.atan2(Math.sin(yaw - entry.yaw), Math.cos(yaw - entry.yaw));
-      entry.yaw += turn * (1 - Math.exp(-delta * 7));
+      entry.yaw += turn * (1 - Math.exp(-delta * (fighting?24:7)));
       if (!active && range > 62) {
         if (entry.model) entry.model.group.visible=false;
         entry.travelled=0;entry.poseDt=0;
         continue;
       }
       if (!entry.model) {
-        entry.model = createCharacter({ role: actor.role === 'courier' ? 'rider' : actor.role, variant: entry.variant });
+        entry.model = createCharacter({ role: actor.role === 'courier' ? 'rider' : actor.role, ...entry.identity });
         entry.model.group.name = actor.id;
         if (actor === mobile?.actor) {
           entry.bag = createTakeoutBag(); entry.bag.visible = false;
@@ -284,13 +354,14 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
       const lift = district ? district.groundHeight(actor.x,actor.z) : streetLevel(actor,entry.floor);
       avatar.position.set(actor.x, lift, actor.z);
       if (range < 21 || active || now >= entry.nextPoseAt) {
-        entry.model.update(localTime,{motion,intensity:active||entry.reaction?1:.77,
-          speed:entry.poseDt>0?entry.travelled/entry.poseDt:0,distanceMoved:entry.travelled,dt:entry.poseDt,carrying:Boolean(actor.carrying)});
+        entry.model.update(localTime,{motion,intensity:fighting||active||entry.reaction?1:.77,
+          speed:fighting?.speed ?? (entry.poseDt>0?entry.travelled/entry.poseDt:0),distanceMoved:entry.travelled,dt:entry.poseDt,
+          carrying:!fighting&&Boolean(actor.carrying),fight:fighting?.pose});
         entry.travelled=0;entry.poseDt=0;
         entry.nextPoseAt = now + .14;
       }
       if (entry.bag && entry.hand) {
-        entry.bag.visible = actor.carrying;
+        entry.bag.visible = actor.carrying && !fighting;
         if (actor.carrying) {
           // Keep the handle in the fingers, but let gravity keep the tea upright.
           entry.hand.getWorldPosition(entry.bag.position);
@@ -299,7 +370,7 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
       }
     }
     if (bubble) {
-      const focused = !encounter && roster.get(focusId);
+      const focused = !encounter && !roster.get(focusId)?.actor.fallen && roster.get(focusId);
       bubble.visible = Boolean(focused);
       if (focused) {
         bubble.position.set(focused.actor.x, floorAt(focused.actor,focused.floor) + 2.1, focused.actor.z);
@@ -308,7 +379,7 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
     }
   }
   reset();
-  return { actors, colliders: props, update, react, reset, nearest,
+  return { actors, colliders: props, update, react, reset, nearest, beginFall, finishFall, setFight, mobile,
     get: id => roster.get(id)?.actor || null,
     setFocus(id) { focusId = id || null; },
     flagDown(player, maxDistance = 2.5) { return mobile?.flagDown(player, clock, maxDistance) || null; },

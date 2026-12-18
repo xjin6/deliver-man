@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { curtainWall, stone } from './streetscape/surfaces.js';
+import { createStreetscape } from './streetscape/index.js';
 import { createVehicle } from './vehicles.js';
 
 export const CITY = Object.freeze({ min: -220, max: 220, roadHalf: 7.5, roads: [-180, -120, -60, 0, 60, 120, 180] });
@@ -17,34 +19,7 @@ function sharedTexture(kind) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  if (kind === 'asphalt') {
-    ctx.fillStyle = '#737b7c'; ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 12500; i++) {
-      const shade = 85 + Math.floor(rng(i, 7) * 55);
-      ctx.fillStyle = `rgba(${shade},${shade + 3},${shade + 4},.20)`;
-      ctx.fillRect(rng(i, 2) * 512, rng(i, 3) * 512, 1 + rng(i, 4) * 2, 1 + rng(i, 5) * 2);
-    }
-    ctx.strokeStyle = 'rgba(44,50,51,.22)'; ctx.lineWidth = 1.2;
-    for (let line = 0; line < 7; line++) {
-      ctx.beginPath(); const start = rng(line, 12) * 512; ctx.moveTo(start, rng(line, 13) * 512);
-      for (let part = 1; part < 6; part++) ctx.lineTo(start + part * 11 + rng(line, part) * 23, 80 * line + part * 13);
-      ctx.stroke();
-    }
-  } else if (kind === 'paving') {
-    ctx.fillStyle = '#c8c4b7'; ctx.fillRect(0, 0, 512, 512);
-    for (let row = 0; row < 16; row++) for (let col = -1; col < 16; col++) {
-      const shade = 193 + Math.floor(rng(row, col) * 23);
-      ctx.fillStyle = `rgb(${shade + 6},${shade + 4},${shade - 5})`;
-      ctx.fillRect(col * 34 + (row % 2) * 17, row * 34, 32, 32);
-    }
-  } else if (kind === 'brick') {
-    ctx.fillStyle = '#79766c'; ctx.fillRect(0, 0, 512, 512);
-    for (let row = 0; row < 31; row++) for (let col = -1; col < 13; col++) {
-      const shade = Math.floor(rng(row, col) * 21);
-      ctx.fillStyle = `rgb(${139 + shade},${107 + shade},${87 + shade})`;
-      ctx.fillRect(col * 44 + (row % 2) * 22, row * 17, 41, 14);
-    }
-  } else if (kind === 'glass') {
+  if (kind === 'glass') {
     const gradient = ctx.createLinearGradient(0, 0, 140, 512);
     gradient.addColorStop(0, '#bacdd0'); gradient.addColorStop(.3, '#849da5'); gradient.addColorStop(.6, '#adbabd'); gradient.addColorStop(1, '#526f78');
     ctx.fillStyle = gradient; ctx.fillRect(0, 0, 512, 512);
@@ -127,21 +102,17 @@ const DESTINATIONS = [
 
 export function createCity(scene) {
   const batches = makeBatches(scene), colliders = [], locations = [], traffic = [];
-  const asphalt = sharedTexture('asphalt'); asphalt.repeat.set(2, 42);
-  const asphaltH = asphalt.clone(); asphaltH.repeat.set(42, 2); asphaltH.needsUpdate = true;
-  const paving = sharedTexture('paving'); paving.repeat.set(3, 3);
-  const brick = sharedTexture('brick'); brick.repeat.set(3, 2);
-  const plaster = sharedTexture('plaster'); plaster.repeat.set(2, 2);
+  const street = createStreetscape(scene, 'qinghe',440,440);
   const glass = sharedTexture('glass');
   const mats = {
-    road: standard(0x9da2a2, { map: asphalt }), roadH: standard(0x9da2a2, { map: asphaltH }),
-    curb: standard(0xaead9f), pavement: standard(0xe0dccd, { map: paving }),
-    grass: standard(0x78876b), parkGrass: standard(0x829676), path: standard(0xbfb49b),
+    road: stone('asphalt'), roadH: stone('asphalt'),
+    curb: stone('grime','#b1ada4'), pavement: stone('paver','#fffbf0'),
+    grass: stone('grass'), parkGrass: stone('grass','#f1f8e4'), path: stone('slab'),
     lane: standard(0xd5c79e), white: standard(0xd6d6c7),
-    walls: WALL_COLORS.map(color => standard(color, { map: plaster })),
-    brick: standard(0xc8b5a6, { map: brick }), darkBrick: standard(0x9b9182, { map: brick }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0xaabfc1, map: glass, roughness: .18, metalness: .6, clearcoat: .65, clearcoatRoughness: .3, envMapIntensity: .8 }),
-    glassDark: new THREE.MeshPhysicalMaterial({ color: 0x809ca4, map: glass, roughness: .22, metalness: .52, clearcoat: .55 }),
+    walls: WALL_COLORS.map(color => stone('stucco', color)),
+    brick: stone('brick'), darkBrick: stone('brick','#9d9286'),
+    glass: curtainWall(glass,street.dusk),
+    glassDark: curtainWall(glass,street.dusk,true),
     roof: standard(0x85887f), tiles: standard(0x8d7764), darkTiles: standard(0x6b7677), roofLight: standard(0xbab5a6),
     window: standard(0x6f8586, { metalness: .3, roughness: .36 }), windowDark: standard(0x4d6166, { metalness: .25, roughness: .36 }),
     windowWarm: standard(0xbfa77c, { emissive: 0xa58c5b, emissiveIntensity: .15 }),
@@ -153,7 +124,6 @@ export function createCity(scene) {
     lamp: standard(0x394846, { metalness: .32 }), bulb: standard(0xdbc796, { emissive: 0xffdf9c, emissiveIntensity: .45 }),
     metal: standard(0x87918d, { metalness: .55, roughness: .6 }), fadedBlue: standard(0x73838a), cloth: standard(0xc7c4b6),
     shutter: standard(0x8c9390, { metalness: .4 }), water: standard(0x729a9c, { metalness: .12, roughness: .26 }),
-    skyline: [0x8d9b9b, 0x9aa5a0, 0xa3aaa1].map(color => standard(color)),
   };
   // The land ends at x=212. The waterfront owns x>188 and the sea beyond.
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(912, 1400), mats.grass);
@@ -171,12 +141,8 @@ export function createCity(scene) {
       for (let frond = 0; frond < 8; frond++) batches.leaf(mats.palm, x, 7.45 * scale, z, 2.8 * scale, 2.2 * scale, (3.1 + frond % 2 * .7) * scale, frond * Math.PI / 4);
       batches.crown(mats.leaves[0], x, 7.25 * scale, z, .5 * scale, .45 * scale, .5 * scale);
     } else {
-      const foliage = mats.leaves[Math.floor(rng(x, z, seed) * 4)];
       batches.cylinder(mats.trunk, x, 1.9 * scale, z, .19 * scale, 3.8 * scale, .19 * scale);
-      for (let layer = 0; layer < 3; layer++) {
-        const radius = (1.85 - layer * .42) * scale;
-        batches.crown(foliage, x + Math.sin(seed + layer) * .4 * scale, (3.15 + layer * 1.05) * scale, z + Math.cos(seed + layer) * .3 * scale, radius, .92 * scale, radius * .88);
-      }
+      street.tree(x,z,scale,seed);
     }
   };
   const bench = (x, z, rotation = 0) => {
@@ -215,12 +181,17 @@ export function createCity(scene) {
     batches.box(mats.road, coordinate, .006, 0, 15, .01, 440, 0, false);
     batches.box(mats.roadH, -16, .013, coordinate, 408, .01, 15, 0, false);
   }
-  for (const x of CITY.roads.slice(0, -1)) for (const z of CITY.roads.slice(0, -1)) {
-    batches.box(mats.curb, x + 30, .075, z + 30, 45, .15, 45);
-    batches.box(mats.pavement, x + 30, .156, z + 30, 44.1, .012, 44.1, 0, false);
+  const groundSlabs = [];
+  function slab(material, x, y, z, width, height, depth, shadow = false) {
+    batches.box(material, x, y, z, width, height, depth, 0, shadow);
+    groundSlabs.push({ x, y, z, width, height, depth });
   }
-  batches.box(mats.pavement, -192, .08, 0, 8, .16, 440, 0, false);
-  for (const z of [-192, 192]) batches.box(mats.pavement, -16, .08, z, 408, .16, 8, 0, false);
+  for (const x of CITY.roads.slice(0, -1)) for (const z of CITY.roads.slice(0, -1)) {
+    slab(mats.curb, x + 30, .075, z + 30, 45, .15, 45, true);
+    slab(mats.pavement, x + 30, .156, z + 30, 44.1, .012, 44.1);
+  }
+  slab(mats.pavement, -192, .08, 0, 8, .16, 440);
+  for (const z of [-192, 192]) slab(mats.pavement, -16, .08, z, 408, .16, 8);
   for (const road of CITY.roads) for (let segment = -180; segment < 180; segment += 60) for (let mark = 12; mark < 51; mark += 8) {
     batches.box(mats.lane, road, .031, segment + mark, .14, .006, 3.4, 0, false);
     batches.box(mats.lane, segment + mark, .032, road, 3.4, .006, .14, 0, false);
@@ -264,42 +235,6 @@ export function createCity(scene) {
       }
       return;
     }
-    const stories = Math.max(2, Math.floor(height / 3.4));
-    const colsX = Math.max(2, Math.floor(width / 3.8)), colsZ = Math.max(2, Math.floor(depth / 3.8));
-    for (let floor = style === 'warehouse' ? 1 : 0; floor < stories; floor++) {
-      const y = 1.95 + floor * 3.4; if (y + .85 > height) continue;
-      const paneHeight = style === 'deco' ? 1.9 : style === 'warehouse' ? 1 : 1.55;
-      for (let column = 0; column < colsX; column++) {
-        const x = minX + (column + .5) * width / colsX;
-        const wm = rng(seed, floor, column) > .88 ? mats.windowWarm : mats.window;
-        for (const z of [minZ - .045, maxZ + .045]) {
-          batches.box(wm, x, y, z, style === 'warehouse' ? 2 : 1.35, paneHeight, .07, 0, false);
-          batches.box(mats.roofLight, x, y - paneHeight / 2 - .1, z, 1.6, .14, .19, 0, false);
-          if (style === 'deco') batches.box(mats.roofLight, x - .77, y, z, .15, 2.4, .15, 0, false);
-        }
-      }
-      for (let column = 0; column < colsZ; column++) {
-        const z = minZ + (column + .5) * depth / colsZ;
-        const wm = rng(seed + 2, floor, column) > .9 ? mats.windowWarm : mats.windowDark;
-        batches.box(wm, minX - .045, y, z, .07, paneHeight, 1.4, 0, false);
-        batches.box(wm, maxX + .045, y, z, .07, paneHeight, 1.4, 0, false);
-      }
-      if (floor > 0 && floor < 4 && (style === 'old' || style === 'residential') && seed % 2 === 0) {
-        batches.box(mats.balcony, cx, y - .92, maxZ + .42, 4.8, .14, 1);
-        batches.box(mats.rail, cx, y - .23, maxZ + .87, 4.8, .05, .06);
-        for (let bar = -2.2; bar < 2.4; bar += .55) batches.box(mats.rail, cx + bar, y - .56, maxZ + .87, .04, .7, .04);
-        batches.box(mats.planter, cx + 1.4, y - .64, maxZ + .48, .9, .36, .32);
-        batches.crown(mats.leaves[1], cx + 1.4, y - .3, maxZ + .48, .55, .27, .26);
-        if (seed % 4 === 0 && floor === 1) {
-          batches.box(mats.rail, cx, y + .6, maxZ + .54, 4.1, .035, .035, 0, false);
-          for (let cloth = 0; cloth < 4; cloth++) batches.box(cloth % 2 ? mats.cloth : mats.fadedBlue, cx - 1.45 + cloth * .93, y + .23, maxZ + .57, .6, .72, .025, 0, false);
-        }
-      }
-      if (style === 'old' && floor > 0 && floor < 3) {
-        batches.box(mats.metal, minX - .38, y - .5, cz + 2, .65, .58, .86);
-        batches.box(mats.trim, minX - .72, y - .49, cz + 2, .014, .44, .63, 0, false);
-      }
-    }
   }
 
   function addBuilding(cx, cz, width, depth, height, palette, seed, style = 'old', destination = null) {
@@ -309,7 +244,7 @@ export function createCity(scene) {
     const { minX, maxX, minZ, maxZ } = bounds;
     const wallMat = style === 'glass' ? (seed % 2 ? mats.glass : mats.glassDark) : style === 'warehouse' ? mats.darkBrick : style === 'residential' && seed % 3 === 0 ? mats.brick : mats.walls[palette % mats.walls.length];
     batches.box(wallMat, cx, height / 2 + .16, cz, width, height, depth);
-    facadeWindows(cx, cz, width, depth, height, seed, style);
+    if(style === 'glass') facadeWindows(cx, cz, width, depth, height, seed, style);
     if (style === 'residential' || style === 'warehouse') {
       const roofHeight = style === 'warehouse' ? 2.6 : 2.2;
       batches.roof(style === 'warehouse' ? mats.darkTiles : mats.tiles, cx, height + .15 + roofHeight / 2, cz, width + .5, roofHeight, depth + .5);
@@ -334,6 +269,9 @@ export function createCity(scene) {
       if (seed % 5 === 0) { batches.round(mats.metal, cx - width * .22, height + 1.7, cz - depth * .2, .8, 2.4, .8); }
     }
     const face = destination?.face || (style === 'warehouse' || style === 'residential' || seed % 2 ? 'north' : 'west');
+    const front=face==='west'?{x:minX,z:cz}:{x:cx,z:minZ};
+    const approach=face==='west'?{x:-1,z:0}:{x:0,z:-1};
+    street.gridBuilding({cx,cz,width,depth,height,seed,style,face,site:destination?{front}:null});
     const west = face === 'west', doorX = west ? minX - .07 : cx, doorZ = west ? cz : minZ - .07;
     batches.box(mats.trim, doorX, 1.55, doorZ, west ? .16 : 2.1, 2.8, west ? 2.1 : .16);
     batches.box(mats.windowDark, west ? doorX - .09 : doorX, 1.52, west ? doorZ : doorZ - .09, west ? .07 : 1.8, 2.5, west ? 1.8 : .07, 0, false);
@@ -363,15 +301,20 @@ export function createCity(scene) {
     }
     if (destination) {
       const serviceX = west ? minX - 1.6 : cx, serviceZ = west ? cz : minZ - 1.6;
-      locations.push({ id: destination.id, name: destination.name, type: destination.type, x: serviceX, z: serviceZ, label: destination.label, color: destination.color });
-      const signWidth = destination.type === 'restaurant' ? 8.7 : 7.2;
-      makeSign(scene, destination.name, west ? minX - .16 : cx, destination.type === 'restaurant' ? 4.25 : 3.68, west ? cz : minZ - .16, west ? -Math.PI / 2 : Math.PI, signWidth, destination.sign, destination.subtitle);
+      locations.push({ front, approach, id: destination.id, name: destination.name, type: destination.type, x: serviceX, z: serviceZ, label: destination.label, color: destination.color });
       batches.box(mats.path, serviceX, .185, serviceZ, west ? 2.9 : 3.5, .05, west ? 3.5 : 2.9, 0, false);
       for (const side of [-1, 1]) {
         const px = west ? serviceX + .5 : serviceX + side * 2.6, pz = west ? serviceZ + side * 2.6 : serviceZ + .5;
         streetSolid('planter',px,pz,.70,.70,1.4);
         batches.box(mats.planter, px, .55, pz, .65, .78, .65);
-        batches.crown(mats.leaves[2], px, 1.1, pz, .48, .42, .48);
+        batches.box(mats.roof,px,.944,pz,.71,.096,.71);
+        batches.box(mats.darkBrick,px,.997,pz,.615,.034,.615);
+        for(let i=0;i<31;i++){
+          const a=i*2.397+seed,r=.091+.203*rng(seed,i*3.156);
+          const x=px+r*Math.cos(a),z=pz+r*Math.sin(a);
+          const rise=.154+rng(i,seed)*.208;
+          batches.crown(mats.leaves[i%3],x,1.051+rise*.43,z,.164,rise,.18);
+        }
       }
     }
   }
@@ -486,13 +429,7 @@ export function createCity(scene) {
       tree(coordinate + 17, side * 192.7, .95, index + 1);
     }
   }
-  // A restrained northern/western skyline leaves the east-facing sea open.
-  for (let index = 0; index < 26; index++) {
-    const x = -360 + index * 20, z = -305 - rng(index, 9) * 70;
-    const height = 28 + rng(index, 11) * 62;
-    batches.box(mats.skyline[index % 3], x, height / 2, z, 15 + rng(index, 17) * 13, height, 18 + rng(index, 18) * 17, 0, false);
-    if (index < 16) batches.box(mats.skyline[(index + 1) % 3], -310 - rng(index, 13) * 70, height * .35, -260 + index * 28, 21, height * .7, 21, 0, false);
-  }
+  street.gridRoads(CITY.roads);
   batches.finish();
   locations.sort((a, b) => DESTINATIONS.findIndex(item => item.id === a.id) - DESTINATIONS.findIndex(item => item.id === b.id));
 
@@ -511,7 +448,8 @@ export function createCity(scene) {
   const update = (time = 0, dt = 0, player = null, trafficGuard = null) => {
     const delta = Math.max(0, Math.min(Number.isFinite(dt) ? dt : 0, .1));
     for (const car of traffic) {
-      const speed = THREE.MathUtils.damp(car.actual ?? car.speed,car.speed,2.4,delta);
+      if (car.manual) continue;
+      const speed = THREE.MathUtils.damp(car.actual ?? car.speed,car.yielding ? 0 : car.speed,car.yielding ? 5 : 2.4,delta);
       const nextPhase = (car.phase + delta * speed / car.loopLength) % 1;
       const position = nextPhase * car.path.length, segment = Math.floor(position) % car.path.length, fraction = position - Math.floor(position);
       const start = car.path[segment], end = car.path[(segment + 1) % car.path.length];
@@ -534,5 +472,17 @@ export function createCity(scene) {
     { id: 'warehouse', name: 'Southside Warehouses', x: -125, z: 120, minX: -180, maxX: 0, minZ: 60, maxZ: 180, color: '#938473' },
   ];
   const districtAt = (x, z) => x >= 188 ? 'Silver Bay Waterfront' : districts.find(district => x >= district.minX && x <= district.maxX && z >= district.minZ && z <= district.maxZ)?.name || 'Qinghe Old Town';
-  return { colliders, locations, traffic, districts, districtAt, update };
+  const streetscape = street.finish(locations, p => {
+    const clear=(x,z,r)=>!colliders.some(c=>x>c.minX-r&&x<c.maxX+r&&z>c.minZ-r&&z<c.maxZ+r);
+    const {x,z,approach:n}=p;
+    if (Math.abs(x)>215 || Math.abs(z)>215 || !clear(x,z,.9)) return false;
+    // Check an approach from a road and the full threshold, not just
+    // the shop centre. No new obstacles are created by a public doorway.
+    const road=CITY.roads.find(v=>Math.abs(v-(n.x ? x:z))<21 && (v-(n.x?x:z))*(n.x||n.z)>0);
+    if (road===undefined) return false;
+    for(let d=-1.54;d<Math.abs(road-(n.x?x:z));d+=.25)
+      if(!clear(x+d*n.x,z+d*n.z,.45))return false;
+    return true;
+  });
+  return { streetscape, colliders, groundSlabs, floorY: .021, locations, traffic, districts, districtAt, update };
 }

@@ -10,14 +10,31 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const { values } = parseArgs({ options: {
+  physics: { type:'boolean' },
+  crash: { type:'boolean' },
+  action: { type:'boolean' },
+  interior: { type:'boolean' },
+  media: { type:'boolean' },
+  studio: { type:'boolean' },
   city: { type: 'string' }, layer: { type: 'string' }, browser: { type: 'string' },
   entry: { type: 'string' }, screenshots: { type: 'string' }, encounter: { type: 'boolean' }, landmark: { type: 'boolean' }, crowd: {type:'boolean'}, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help) {
-  console.log('node scripts/playtest.mjs [--city qinghe|beijing|shanghai|guangzhou] [--layer osm|cmab|globfp] [--encounter | --landmark | --crowd] [--screenshots DIR] [--entry HTML] [--browser EXECUTABLE]');
+  console.log('node scripts/playtest.mjs [--city qinghe|beijing|shanghai|guangzhou] [--layer osm|cmab|globfp] [--encounter | --landmark | --crowd | --physics | --crash | --interior | --action | --media | --studio] [--screenshots DIR] [--entry HTML] [--browser EXECUTABLE]');
   process.exit(0);
 }
 const allCases = [['qinghe', null], ['beijing', 'osm'], ['beijing', 'cmab'], ['beijing', 'globfp'], ['shanghai', null], ['guangzhou', null]];
+if(values.media) values.city??='qinghe';
+if(values.studio) values.city??='qinghe';
+if(values.action) {
+  values.city ??= 'qinghe';
+  if (values.city!=='qinghe') throw Error('Run --action in Qinghe free roam.');
+}
+if (values.crash) {
+  values.city ??= 'qinghe';
+  if (values.city !== 'qinghe' || values.physics || values.encounter || values.landmark || values.crowd)
+    throw Error('Run --crash separately on the Qinghe waterfront.');
+}
 if (values.crowd && (values.landmark || values.encounter)) throw Error('Run --crowd as a separate movement test.');
 if (values.landmark && (!values.city || values.city === 'qinghe' || values.encounter)) {
   throw Error('--landmark tests an independent landmark visit. Please select Beijing, Shanghai or Guangzhou with --city.');
@@ -216,6 +233,413 @@ async function exercise(page, city, layer) {
     assert.deepEqual(errors, [], 'landmark playtest encountered a browser error');
     console.log(`  ${site.name} landmark visit passed: ${Math.round(walking.routeMetres)} m route, stopped ${gap.toFixed(2)} m from the marked street`);
   }
+  async function testStudio() {
+    const stats=()=>evaluate('window.__omGame.getStats()');
+    const saved=async()=> (await stats()).wardrobe;
+    const distinct=(await stats()).population.variety;
+    assert.equal(distinct.distinct,distinct.residents);
+    assert.equal(distinct.styles,12);
+    await click('#quality-button');
+    assert.equal((await stats()).camera.quality,'ultra');
+    await click('#studio-start');
+    await click('[data-style="10"]');
+    await click('[data-key="bottom"][data-shift="1"]');
+    await click('[data-key="pattern"][data-shift="1"]');
+    await click('[data-tint="shirt"]:nth-child(13)');
+    await delay(500);await capture('coat');
+    await click('[data-section="1"]');
+    await click('[data-key="hair"][data-shift="1"]');
+    await click('[data-key="accessory"][data-shift="1"]');
+    await click('[data-key="beard"][data-shift="1"]');
+    await click('[data-section="2"]');
+    await click('[data-sculpt="mandible"]');
+    await key('End');await delay(500);await capture('portrait');
+    await click('[data-section="3"]');
+    await click('[data-tint="helmet"][data-color="2"]');
+    await click('#studio-light');
+    await delay(560);await capture('bike');
+    await click('[data-pin="0"]');
+    const expected=(await saved()).slots[0];
+    assert.equal(expected.style,10);
+    assert.equal(expected.bottom,1);
+    assert.equal(expected.mandible,100);
+    assert.equal(expected.accessory,1);
+    await click('#studio-reset');
+    await click('[data-load="0"]');
+    await click('#studio-apply');
+    assert.deepEqual((await saved()).profile,expected);
+    await openStart();
+    assert.deepEqual((await saved()).profile,expected);
+    await click('#explore-button');
+    await waitState('new look on foot',s=>s.phase==='playing'&&s.player.onFoot);
+    await delay(550);await capture('wear');
+    await key('i');
+    await until('studio pauses the shift',async()=> (await saved()).active);
+    const frozen=(await state()).time;
+    await click('#studio-random');
+    await delay(250);
+    assert.equal((await state()).time,frozen);
+    await key('Escape');
+    await waitState('resume after cancelling',s=>s.phase==='playing');
+    assert.deepEqual((await saved()).profile,expected);
+    await key('g');await waitState('mounted',s=>!s.player.onFoot);
+    await key('i');await click('[data-style="1"]');await click('#studio-apply');
+    assert.equal((await saved()).profile.style,1);
+    await key('w',550);
+    assert.ok((await state()).player.speed>0);
+    assert.deepEqual(errors,[]);
+    console.log('  Wardrobe, portrait, slots, reload, pose and ride passed',distinct);
+  }
+  async function testMedia() {
+    const stats=()=>evaluate('window.__omGame.getStats()');
+    const music=async()=>(await stats()).phone;
+    const voice=async()=>(await stats()).voices;
+    await click('#explore-button');
+    await waitState('free roam',s=>s.phase==='playing'&&s.player.onFoot);
+    await key('p');
+    await until('home screen',async()=> (await music()).app==='home' && await visible('.os-home'));
+    await delay(440);await capture('home');
+    await click('.os-dock [data-app="music"]');
+    await click('.os-music [data-player="play"]');
+    await until('music playback',async()=> (await music()).elapsed>.5);
+    await capture('music');
+    await click('.os-music [data-player="next"]');
+    await until('next song',async()=> (await music()).track===1 && (await music()).elapsed>.3);
+    await key('Home');
+    await until('back to home',async()=> (await music()).app==='home');
+    await click('.os-dock [data-app="dispatch"]');
+    await until('dispatch on same shift',async()=> (await music()).app==='dispatch');
+    await click('.phone-header .phone-home-button');
+    await key('p');
+    await waitState('phone closed',s=>!s.phoneOpen);
+    const atClose=(await music()).elapsed;
+    await key('f');
+    await waitState('nearby character',s=>s.activeEncounter?.phase==='dialogue');
+    await until('voiced dialogue over ducked track',async()=>{
+      const v=await voice(),m=await music();
+      return v.playing && v.last?.kind==='dialogue' && m.ducked && m.playing && m.elapsed>atClose;
+    });
+    await capture('talking');
+    await key('1');
+    await until('music volume restored',async()=> !(await music()).ducked);
+    await key('Escape');
+    await waitState('paused',s=>s.phase==='paused');
+    const paused=await music();
+    await delay(310);
+    assert.ok(paused.paused && !paused.playing && Math.abs((await music()).elapsed-paused.elapsed)<.05);
+    const before=(await stats()).camera.steady;
+    await click('#stability-button');
+    assert.equal((await stats()).camera.steady,!before);
+    await click('#stability-button');
+    await click('#resume-button');
+    await until('resumed audio',async()=> (await music()).elapsed>paused.elapsed+.2);
+    await click('#voice-button');
+    assert.ok(!(await voice()).enabled && (await music()).playing);
+    await click('#voice-button');
+    await key('l');
+    await until('keyboard next track',async()=> (await music()).track===2 && (await music()).playing);
+    await key('k');
+    await until('keyboard pause',async()=> !(await music()).playing);
+    assert.equal((await voice()).errors,0);
+    assert.deepEqual(errors,[]);
+    console.log('  Home, music, voice ducking, pause, camera toggle and shortcuts passed.');
+  }
+  async function testAction() {
+    const stats=()=>evaluate('window.__omGame.getStats()');
+    const mouse=(button,type,x,y)=>call('Input.dispatchMouseEvent',{
+      type,button,x,y,buttons:type==='mouseReleased'?0:button==='left'?1:2,clickCount:1});
+    async function explore() {
+      await click('#explore-button');
+      return waitState('free roam',s=>s.phase==='playing'&&s.player.onFoot&&s.time>.5);
+    }
+    async function hold(k,condition) {
+      const cmd={key:k,code:k===' '?'Space':'Key'+k.toUpperCase(),windowsVirtualKeyCode:k.toUpperCase().charCodeAt(0)};
+      await call('Input.dispatchKeyEvent',{type:'keyDown',...cmd});
+      try { await waitState('vehicle or player movement',condition,9000); }
+      finally { await call('Input.dispatchKeyEvent',{type:'keyUp',...cmd}); }
+    }
+    await explore();
+    await mouse('left','mousePressed',590,262);
+    await mouse('left','mouseMoved',630,262);
+    await mouse('left','mouseReleased',630,262);
+    await delay(260);
+    assert.equal((await stats()).fight.punches,0,'camera drag counted as a punch');
+    const person=(await evaluate('window.__omGame.getTargets()')).find(p=>p.id==='rider-bay');
+    assert.ok(person);
+    for(const type of ['mousePressed','mouseReleased']) await mouse('left',type,person.x,person.y);
+    await until('target hit', async()=> (await stats()).fight.hits===1);
+    assert.equal((await state()).reputation,-1);
+    await mouse('right','mousePressed',670,255);
+    await until('block', async()=> (await stats()).fight.blocks>0);
+    await capture('guard');
+    await mouse('right','mouseReleased',670,255);
+    await until('many opponents',async()=>{
+      const f=(await stats()).fight;
+      return f.opponents.length>=2 && f.taken>0 && f.health<100;
+    });
+    await capture('surrounded');
+    await key('Escape');
+    await waitState('paused',s=>s.phase==='paused');
+    const frozen=(await stats()).fight;
+    await delay(250);
+    assert.deepEqual((await stats()).fight,frozen);
+    await click('#resume-button');
+    await waitState('knockdown',s=>s.knockedDown,22000);
+    await delay(940);await capture('down');
+    await waitState('back on foot',s=>!s.combat&&!s.knockedDown);
+    assert.equal((await stats()).fight.health,100);
+    await openStart();
+    const taxi=await explore();
+    await key('x');
+    await waitState('taken taxi',s=>s.inCar&&s.car==='taxi');
+    assert.equal((await stats()).cars.takeovers,1);
+    assert.equal((await state()).reputation,-2);
+    await capture('taxi');
+    await hold('w',s=>s.player.speed>4);
+    await key('v');await delay(350);await capture('cab');
+    await hold(' ',s=>Math.abs(s.player.speed)<.2);
+    await key('x');
+    const out=await waitState('left car',s=>!s.inCar&&s.player.onFoot);
+    assert.deepEqual(out.parked,taxi.parked);
+    assert.equal((await stats()).cars.parked.length,1);
+    await openStart();
+    const opening=await explore();
+    await hold('w',s=>s.time>opening.time+1.1);
+    await delay(220);await key('z');
+    const stolen=await waitState('taken courier scooter',s=>s.scooter==='bay'&&!s.player.onFoot);
+    const home=(await stats()).scooters.others.find(b=>b.id==='home');
+    assert.equal(stolen.reputation,-2);
+    assert.ok(home && Math.hypot(home.x-opening.parked.x,home.z-opening.parked.z)<.01);
+    await capture('scooter');
+    await hold('w',s=>Math.hypot(s.player.x-stolen.player.x,s.player.z-stolen.player.z)>1.3);
+    await hold(' ',s=>Math.abs(s.player.speed)<.2);
+    await key('g');await waitState('dismounted',s=>s.player.onFoot);
+    await key('Escape');await click('#restart-button');
+    await waitState('original scooter restored',s=>s.scooter==='home'&&s.phoneOpen);
+    const reset=await stats();
+    assert.equal(reset.fight.punches+reset.cars.takeovers+reset.scooters.taken,0);
+    assert.deepEqual(errors,[]);
+    console.log('  Mouse hit, guard, retaliation, recovery, taxi and scooter control passed.');
+  }
+  async function testInterior() {
+    const stats = () => evaluate('window.__omGame.getStats()');
+    async function walkTo(area, condition) {
+      const w = {key:'w', code:'KeyW', windowsVirtualKeyCode:87};
+      await call('Input.dispatchKeyEvent',{type:'keyDown',...w});
+      try {await waitState(area, s=>s.interior && condition(s.interior),25000);}
+      finally {await call('Input.dispatchKeyEvent',{type:'keyUp',...w});}
+      await delay(370);
+    }
+    const start = await state();
+    assert.equal(start.order.status,'toRestaurant');
+    if(!start.entrance) await approach();
+    await key('v');
+    await until('live mirrors', async()=> (await stats()).mirrorFrames>1);
+    await capture('cockpit');
+    await key('v');await key('b');
+    const entered = await waitState('restaurant',s=>s.interior?.area==='shop');
+    assert.equal(entered.interior.id, start.order.restaurantId);
+    assert.ok(entered.player.onFoot && entered.parked);
+    await delay(850);await capture('interior');
+    await key('Escape');
+    const paused=await waitState('pause in shop',s=>s.phase==='paused');
+    await delay(240);assert.deepEqual((await state()).interior,paused.interior);
+    await key('Escape');
+    await walkTo('pickup desk',p=>p.atCounter);
+    await key('e');
+    await waitState('kitchen ready',s=>s.order?.status==='ready',32000);
+    await capture('pickup');
+    await key('e');
+    await waitState('bag in hand',s=>s.order?.status==='delivering'&&s.bagCount===1);
+    await key('b');
+    const left=await waitState('back outside',s=>!s.interior);
+    assert.deepEqual(left.parked,entered.parked);
+    await key('g');
+    await waitState('remount',s=>!s.player.onFoot);
+    await approach();
+    await key('b');
+    const arrival=await waitState('reception',s=>s.interior?.area==='lobby');
+    assert.equal(arrival.interior.id,start.order.customerId);
+    await delay(740);await capture('lobby');
+    await walkTo('lift',p=>p.atLift);
+    await key('b');
+    const landing=await waitState('upstairs',s=>s.interior?.area==='flat');
+    assert.ok(landing.interior.floor>1);
+    await delay(810);await capture('landing');
+    await walkTo('resident',p=>p.atCounter);
+    await capture('apartment');
+    await key('e');
+    await waitState('completed upstairs',s=>s.delivered===1&&s.bagCount===0);
+    await key('t');await waitState('on street',s=>!s.interior);
+    assert.equal((await stats()).liftTrips,1);
+    await key('b');await waitState('enter again',s=>s.interior);
+    await key('Escape');await click('#restart-button');
+    const fresh=await waitState('restart outdoors',s=>!s.interior&&s.phoneOpen);
+    assert.equal(fresh.parked,null);assert.equal((await stats()).visits,0);
+    assert.deepEqual(errors,[]);
+    console.log('  Indoor pickup, reboarding, lobby, lift, resident handoff and restart passed.');
+  }
+  async function testCrash() {
+    const stats = () => evaluate('window.__omGame.getStats()');
+    await click('#explore-button');
+    await waitState('free roam', s => s.phase === 'playing' && s.player.onFoot);
+    const before = await stats();
+    assert.ok(before.destruction.panels > 0);
+    assert.equal(before.destruction.broken, 0);
+    await key('g');
+    await waitState('on the scooter', s => !s.player.onFoot);
+    const input = { key:'w', code:'KeyW', windowsVirtualKeyCode:87 };
+    await call('Input.dispatchKeyEvent', { type:'keyDown', ...input });
+    try {
+      await waitState('collision with the wooden shelter', s => s.fallen);
+    } finally {
+      await call('Input.dispatchKeyEvent', { type:'keyUp', ...input });
+    }
+    await capture('impact');
+    const hit = await stats();
+    assert.equal(hit.crash.last.reason, 'structure');
+    assert.equal(hit.crash.wheelBodies, 2);
+    assert.equal(hit.crash.ragdollBodies, 17);
+    assert.equal(hit.crash.ragdollJoints, 16);
+    assert.ok(hit.damage.bikeDent > 0 && hit.damage.detached >= 1);
+    await key('Escape');
+    await waitState('pause during the fall', s => s.phase === 'paused');
+    const frozen = await stats();
+    await delay(300);
+    assert.deepEqual((await stats()).crash, frozen.crash);
+    await click('#resume-button');
+    await waitState('can lift the scooter', s => s.fallen && s.canRecover);
+    await until('scooter has tipped over', async () => (await stats()).crash.maxTilt > 1.1, 5000);
+    const fallen = await stats();
+    assert.ok(fallen.destruction.broken >= 2 && fallen.destruction.debris > 0);
+    assert.ok(Number.isFinite(fallen.crash.riderSpeed + fallen.crash.bikeSpeed));
+    await capture('fallen');
+    await key('t');
+    const recovered = await waitState('back on the scooter', s => !s.fallen && !s.player.onFoot);
+    const after = await stats();
+    assert.equal(after.crash.ragdollBodies, 0);
+    assert.equal(after.damage.detached, fallen.damage.detached);
+    assert.equal(after.destruction.broken, fallen.destruction.broken);
+    await key('w', 550);
+    const riding = await state();
+    assert.ok(Math.hypot(riding.player.x-recovered.player.x, riding.player.z-recovered.player.z) > .1);
+    await capture('recovered');
+    await key('Escape');
+    await click('#restart-button');
+    await waitState('new shift', s => s.phase === 'playing' && s.phoneOpen);
+    const reset = await stats();
+    assert.equal(reset.damage.maxDent + reset.damage.detached + reset.destruction.broken +
+      reset.destruction.debris + reset.crash.count, 0);
+    // A second run exercises grip loss without a wall or a scripted trigger.
+    await click('.phone-accept');
+    const job = await waitState('accepted order', s => s.order?.status === 'toRestaurant');
+    await click('.phone-close');
+    await key('y');
+    const shift = { key:'Shift', code:'ShiftLeft', windowsVirtualKeyCode:16 };
+    const turn = { key:'d', code:'KeyD', windowsVirtualKeyCode:68 };
+    const down = k => call('Input.dispatchKeyEvent', {type:'keyDown', ...k, modifiers:8});
+    try {
+      await down(shift);
+      await down(input);
+      await waitState('wet straight at 50 km/h', s => s.player.speed >= 13.9);
+      await down(turn);
+      await waitState('wet corner slide', s => s.fallen);
+    } finally {
+      for (const k of [turn,input,shift]) await call('Input.dispatchKeyEvent', {type:'keyUp', ...k});
+    }
+    await waitState('scooter has slid to the ground', s => s.canRecover);
+    const skid = await stats();
+    assert.equal(skid.crash.last.reason, 'skid');
+    assert.ok(skid.crash.maxTilt > 1.1);
+    await capture('skid');
+    const upright = await waitState('auto-recovered with order', s => !s.fallen, 24000);
+    assert.equal(upright.order?.id, job.order.id);
+    assert.ok(upright.time >= skid.crash.last.at + 8);
+    assert.equal((await stats()).crash.ragdollBodies, 0);
+    assert.deepEqual(errors, []);
+    console.log('  Crash, pause, recovery, restart and wet slide with order passed', {
+      speed: fallen.crash.speed, tiltDegrees: Math.round(fallen.crash.maxTilt * 180 / Math.PI),
+      wetSlideDegrees: Math.round(skid.crash.maxTilt * 180 / Math.PI),
+      dentMm: Math.round(fallen.damage.bikeDent * 1000), detached: fallen.damage.detached,
+      broken: fallen.destruction.broken, debris: fallen.destruction.debris,
+    });
+  }
+  async function testPhysics() {
+    await click('#explore-button');
+    await waitState('on foot in free roam',s=>s.phase==='playing' && s.player.onFoot);
+    const stats=()=>evaluate('window.__omGame.getStats()');
+    const props=()=>evaluate('window.__omGame.getProps()');
+    const info=await stats();
+    assert.match(info.engine,/^Rapier /);
+    assert.equal(info.sensors,7);
+    assert.deepEqual(new Set((await props()).map(p=>p.kind)),new Set(['cone','parcel','stool']));
+    await delay(700);
+    await capture('before-contact');
+    const forward={key:'w',code:'KeyW',windowsVirtualKeyCode:87};
+    const controls=[{key:'Shift',code:'ShiftLeft',windowsVirtualKeyCode:16},forward];
+    if (city!=='qinghe') controls.push({key:'a',code:'KeyA',windowsVirtualKeyCode:65});
+    let hit;
+    try {
+      for (const k of controls) await call('Input.dispatchKeyEvent',{type:'keyDown',...k,modifiers:8});
+      hit=await until('physical contact with a cone',async()=>{
+        if(errors.length) throw Error(errors.join('\\n'));
+        const s=await stats();
+        return s.lastPlayerHit?.kind==='cone' && s.lastPlayerHit;
+      },8000);
+    } finally {
+      for (const k of controls.reverse()) await call('Input.dispatchKeyEvent',{type:'keyUp',...k});
+    }
+    assert.ok(hit.impulse>0 && Number.isFinite(hit.impulse));
+    await delay(360);
+    const displaced=(await props()).find(p=>p.id===hit.id);
+    const distance=Math.hypot(displaced.x-displaced.home.x,displaced.z-displaced.home.z);
+    assert.ok(distance>.08,'the cone never left its resting place');
+    await capture('after-contact');
+    await key('Escape');
+    await waitState('pause',s=>s.phase==='paused');
+    const stopped=await stats(), frozen=await props();
+    await delay(320);
+    assert.equal((await stats()).steps,stopped.steps);
+    assert.deepEqual(await props(),frozen);
+    await click('#resume-button');
+    await until('physics resumed',async()=> (await stats()).steps>stopped.steps+2);
+    await key('Escape');
+    await click('#restart-button');
+    await waitState('restarted shift',s=>s.phase==='playing' && s.phoneOpen);
+    const restored=(await props()).find(p=>p.id===hit.id);
+    assert.ok(Math.hypot(restored.x-restored.home.x,restored.z-restored.home.z)<.02);
+    assert.equal((await stats()).propHits,0);
+    if (city === 'qinghe') {
+      await click('.phone-close');
+      await click('#audio-button');
+      const held = async (input, fn) => {
+        await call('Input.dispatchKeyEvent',{type:'keyDown',...input});
+        try { await fn(); } finally { await call('Input.dispatchKeyEvent',{type:'keyUp',...input}); }
+      };
+      await held(forward,async()=> {
+        await until('scooter moves the first cone', async()=> (await stats()).propHits>0,10000);
+        await waitState('reach cruising speed',s=>s.player.speed>10);
+      });
+      const brake={key:' ',code:'Space',windowsVirtualKeyCode:32};
+      await held(brake,async()=> {
+        await until('fork compresses under braking',async()=> (await stats()).scooter.frontTravel>.014,4000);
+        await capture('fork-compression');
+        await waitState('stop on the street',s=>Math.abs(s.player.speed)<.01);
+      });
+      const resting=await stats();
+      assert.ok(resting.tyreMarks>0 && resting.lastPlayerHit.impulse>0);
+      await key('y');
+      await until('wet pavement changes tyre grip',async()=> (await stats()).roadGrip<.86,4000);
+      await held(forward,async()=> {
+        await until('wheel spray in rain',async()=> (await stats()).effects.spray>0,5000);
+        await capture('wet-street');
+      });
+      await key('y');
+      await until('tyre grip returns as rain clears',async()=> (await stats()).roadGrip>.98,4000);
+    }
+    assert.deepEqual(errors,[],'offline physics test reported errors');
+    console.log('  Engine / props / impulse / displacement / pause and reset OK:',info.engine,info.props,hit.impulse.toFixed(2),distance.toFixed(2),'m');
+  }
   async function walkIntoCrowd() {
     await click('#explore-button');
     const start = await waitState('on foot beside the exploration spawn', s => s.player.onFoot && !s.phoneOpen);
@@ -273,6 +697,11 @@ async function exercise(page, city, layer) {
     errors.length = 0;
     console.log('Testing', label);
     await openStart();
+    if (values.studio) { await testStudio(); return; }
+    if (values.media) { await testMedia(); return; }
+    if (values.action) { await testAction(); return; }
+    if (values.crash) { await testCrash(); return; }
+    if (values.physics) { await testPhysics(); return; }
     if (values.crowd) { await walkIntoCrowd(); return; }
     if (values.landmark) { await visitLandmark(); return; }
     await click('#start-button');
@@ -280,6 +709,7 @@ async function exercise(page, city, layer) {
     await click('.phone-accept');
     await waitState('accepted order', s => s.order?.status === 'toRestaurant');
     await click('.phone-close');
+    if(values.interior) {await testInterior();return;}
     await approach();
     await speak('clerk');
     await key('e');

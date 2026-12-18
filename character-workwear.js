@@ -75,7 +75,10 @@ export function courierVestGeometry(clothing) {
     const [x,y]=panelXY(side,u,v,direction);
     const globalU=.5+side*.5*u;
     const uv=[(direction==='front'?1-globalU:2+globalU)/3,(y-.94)/.535];
-    const pad=.010+.005*Math.sin(Math.PI*u)*Math.sin(Math.PI*v);
+    // Ease gathered excess into the lower seam and the side of each pocket.
+    const folds=.0022*Math.sin(u*24+1.6*Math.cos(v*13)+side)*Math.exp(-((v-.18)**2)/.052)
+      +.0018*Math.sin(v*41+u*8+side*1.5)*u*u;
+    const pad=.010+.005*Math.sin(Math.PI*u)*Math.sin(Math.PI*v)+folds;
     return vertex(sample(x,y,direction),uv,direction,pad+extra);
   }
   for(const direction of ['front','back']) for(const side of [-1,1]) {
@@ -108,4 +111,46 @@ export function courierVestGeometry(clothing) {
   mesh.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
   mesh.setIndex(indices);mesh.computeVertexNormals();
   cache.set(clothing,mesh);return mesh;
+}
+
+const gloves=new WeakMap();
+// Cut the mitts from the actual hand topology, copying the same weights
+// for every finger. Palm contact still follows the articulated handlebar IK.
+export function courierGloves(skin, wrist, knuckle) {
+  if (gloves.has(skin)) return gloves.get(skin);
+  const {position,normal,skinIndex,skinWeight}=skin.attributes;
+  const axis=knuckle.clone().sub(wrist).normalize();
+  const coords=[],normals=[],index=[],indices=[],weights=[],colors=[];
+  const p=new THREE.Vector3(), n=new THREE.Vector3(), offset=new THREE.Vector3(), color=new THREE.Color();
+  const ids=new Map();
+  for(let i=0;i<position.count;i++) {
+    p.fromBufferAttribute(position,i);
+    if(Math.abs(p.x)<.40 || p.y>1.12)continue;
+    n.fromBufferAttribute(normal,i);
+    offset.copy(p);offset.x=Math.abs(offset.x);offset.sub(wrist);
+    const t=offset.dot(axis);
+    if (t<-.019 || t>.121 || (t>.063 && offset.x<-.006)) continue;
+    ids.set(i,coords.length/3);
+    const cuff=t<.011, trim=t>.014&&t<.022;
+    p.addScaledVector(n,cuff?.005:.0026).toArray(coords,coords.length);
+    n.toArray(normals,normals.length);
+    color.set(cuff ? 0x192628 : trim ? 0xefab53 : t>.092 ? 0x1b272b : 0x344446).toArray(colors,colors.length);
+    for(let k=0;k<4;k++){
+      indices.push(skinIndex.getComponent(i,k));
+      weights.push(skinWeight.getComponent(i,k));
+    }
+  }
+  for(let i=0;i<skin.index.count;i+=3) {
+    const a=ids.get(skin.index.getX(i)), b=ids.get(skin.index.getX(i+1)), c=ids.get(skin.index.getX(i+2));
+    if(a!==undefined && b!==undefined && c!==undefined)index.push(a,b,c);
+  }
+  const mesh=new THREE.BufferGeometry();
+  mesh.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+  mesh.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  mesh.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
+  mesh.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));
+  mesh.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  mesh.setIndex(index);
+  gloves.set(skin,mesh);
+  return mesh;
 }

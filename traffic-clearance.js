@@ -1,17 +1,12 @@
 // Traffic meshes face +Z, while crowd movement uses −Z as its forward direction.
 // Check each candidate pose before advancing the route clock, so a stopped car
 // resumes where it yielded instead of jumping to catch up with its timetable.
+export function trafficShape(car, index) {
+  const {width,length} = car.mesh.userData.vehicle;
+  return { id: 'traffic-'+index, kind:'vehicle', radius:width*.5+.035, halfSegment:(length-width)*.5+.09 };
+}
 export function createTrafficClearance(crowd, cars) {
-  const entries = new Map(
-    cars.map((car, i) => {
-      const body = car.mesh.userData.vehicle,
-        radius = body.width * 0.5 + 0.035;
-      return [
-        car,
-        { id: 'traffic-' + i, kind: 'vehicle', radius, halfSegment: (body.length - body.width) * 0.5 + 0.09 },
-      ];
-    }),
-  );
+  const entries = new Map(cars.map((car,i)=>[car,trafficShape(car,i)]));
   function register() {
     for (const [car, shape] of entries) {
       crowd.set(shape.id, car.mesh.position, {

@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <title>Deliver Man</title>
 <link rel="stylesheet" href="./scene.css">
+<link rel="stylesheet" href="./fitting-room.css">
 </head>
 <body>
 <canvas id="world" aria-label="An open city seen from behind your rider. Use WASD to move, G to get on or off the scooter, E to pick up or deliver, and F to talk."></canvas>
@@ -26,8 +27,10 @@
   <p id="area-description"></p>
   <div id="area-cartogram" class="area-cartogram"><canvas id="area-plan" width="192" height="192" aria-label="Street map of the selected district"></canvas><div><strong id="plan-location"></strong><small id="plan-size"></small><small id="plan-source"></small></div></div>
   <div id="building-options" class="building-options" role="group" aria-label="Beijing building data"><span>Buildings</span><button data-layer="osm">OSM</button><button data-layer="cmab">CMAB</button><button data-layer="globfp">3D-GloBFP</button></div>
-  <div class="start-actions"><button id="start-button" class="start-button" disabled>Loading district…</button><button id="explore-button" class="explore-button" disabled>Free roam</button></div>
-  <div class="start-hint">G Mount / dismount · F Talk · P Phone</div>
+  <div class="start-actions"><button id="start-button" class="start-button" disabled>Loading district…</button><button id="explore-button" class="explore-button" disabled>Free roam</button>
+    <button id="studio-start" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3c0 4 6 4 6 0l6 3-2 6-2-1v10H7V11l-2 1-2-6Z"/></svg>Rider studio</button>
+  </div>
+  <div class="start-hint">B Enter · V View · G Mount / dismount · P Phone · K Music</div>
   <div id="city-record" class="start-hint" hidden></div>
 </div>
 <div class="start-bottom"><button id="map-credits-button">Map credits</button><span>Drag to look around · Scroll to zoom</span></div>
@@ -49,7 +52,7 @@
 <div class="mini-map-shell" id="mini-map-shell"><div class="map-heading"><span id="minimap-title">District</span><button id="map-button" aria-label="Open district map">⤢ <kbd>M</kbd></button></div><canvas id="minimap" width="360" height="360" aria-label="District map showing your rider and current stop"></canvas><div class="map-legend"><span><i class="you"></i>You</span><span><i class="target"></i>Stop</span><span id="map-distance"></span></div></div>
 <button id="phone-button" class="phone-dock" aria-label="Open courier phone"><span class="phone-dock-icon">▣</span><span><strong>Qinghe Dispatch</strong><small id="phone-status">Browse offers</small></span><b id="phone-badge" hidden>0</b><kbd>P</kbd></button><div id="world-status" class="world-status"><span id="weather-status">Clear · Dry roads</span><span>Roadworks · Route adjusted</span></div><div class="interaction" id="interaction" hidden><button id="interact-button"><kbd>E</kbd><span id="interaction-text">Pick up</span><small id="interaction-place"></small></button></div>
 <div class="interaction talk-prompt" id="talk-prompt" hidden><button id="talk-button"><kbd>F</kbd><span>Talk</span><small id="talk-label"></small></button></div>
-<div class="controls-help" id="controls-help"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>F</kbd> Talk</span><span><kbd>SHIFT</kbd> Boost</span><span><kbd>SPACE</kbd> Brake</span><span>Drag to look around</span><span><kbd>P</kbd> Phone</span><span><kbd>N</kbd> Day / night</span><button id="recover-button">Recover scooter <kbd>T</kbd></button></div>
+<div class="controls-help" id="controls-help"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>F</kbd> Talk</span><span><kbd>SHIFT</kbd> Boost</span><span><kbd>SPACE</kbd> Brake</span><span>Drag to look around</span><span><kbd>P</kbd> Phone</span><span><kbd>N</kbd> Day / night</span><span><kbd>Y</kbd> Rain</span><button id="recover-button">Recover scooter <kbd>T</kbd></button></div>
 <div class="mobile-controls"><div class="mobile-steer"><button data-drive="left" aria-label="Turn left">‹</button><button data-drive="right" aria-label="Turn right">›</button></div><div class="mobile-pedals"><button data-drive="brake" aria-label="Brake or reverse">Brake</button><button data-drive="throttle" aria-label="Accelerate">Ride ↑</button><button id="mobile-boost" aria-label="Boost">⚡</button></div></div>
 </section>
 <section id="street-dialogue" class="street-dialogue" role="dialog" aria-modal="true" aria-labelledby="street-name street-title" hidden>
@@ -59,6 +62,34 @@
   <div id="street-options" class="street-options"></div>
 </section>
 <div id="phone-mount"></div>
+<button id="studio-pause">Rider studio <kbd>I</kbd></button>
+<button id="voice-button" aria-pressed="true" aria-label="NPC voices">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M8 10v1m4-4v7m4-5v3"/></svg>
+  <span id="voice-label"></span>
+</button>
+<button id="stability-button" aria-pressed="true"><strong>Steady camera</strong><b id="steady-state"></b></button>
+<button id="on-air" hidden aria-label="Open music player"><span aria-hidden="true">♫</span><strong id="now-title"></strong><kbd>K</kbd></button>
+<div id="street-meters" aria-hidden="true"></div>
+<div id="damage-pulse" aria-hidden="true"></div>
+<div id="street-bout-hud" hidden>
+  <div><strong id="fight-result"></strong><span id="fight-count"></span></div>
+  <div><span id="vital-meter"><i id="fight-health"></i></span><b id="fight-vital">100</b></div>
+  <small id="fight-instruction"></small>
+</div>
+<div id="fight-hint" hidden>Click a person to punch · Hold right button to guard</div>
+<button id="use-bike" class="take-vehicle" hidden><kbd>Z</kbd><span id="bike-action"></span></button>
+<button id="use-car" class="take-vehicle" hidden><kbd>X</kbd><span id="car-action"></span></button>
+<div id="threshold" aria-hidden="true"></div>
+<button id="view-button" hidden title="Toggle first-person view"><kbd>V</kbd> View</button>
+<section id="room-strip" hidden>
+  <strong id="room-floor"></strong><div><b id="room-name"></b><span id="room-tip"></span></div>
+  <button id="leave-building">Street <kbd>T</kbd></button>
+</section>
+<button id="door-button" hidden><kbd>B</kbd><span><strong id="door-action"></strong><small id="door-name"></small></span></button>
+<section class="fall-screen" id="fall-screen" hidden aria-live="polite">
+  <div><strong id="fall-title">Scooter down</strong><small id="fall-detail"></small></div>
+  <button id="fall-recover" disabled><kbd>T</kbd> Recover scooter</button>
+</section>
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-kicker"></span><strong id="toast-text"></strong></div>
 <div id="pause-screen" class="pause-screen" hidden><div><span id="pause-city"></span><h2>Shift paused</h2><p id="shift-summary"></p><button id="resume-button" class="start-button">Resume ↗</button><button id="restart-button" class="quiet-button">Restart this district</button><button id="change-district" class="quiet-button">End shift and choose a district</button><p>WASD Move · G Mount / dismount · F Talk · E Handoff · P Phone · M Map</p></div></div>
 <dialog id="map-credits"><h2>Map credits</h2><p id="map-origin"></p><p id="data-details"></p><div id="data-links"></div><button id="download-map">Save district data</button><button id="close-credits">Close</button></dialog>

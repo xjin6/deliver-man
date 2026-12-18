@@ -71,7 +71,7 @@ const effects = {
  * The scene's static targets are read-only. box proxies are owned by this adapter.
  * The player owns speed, steering, the street boundary and encounters.
  */
-export function createOpenGameRuntime(scene, { targets = [], boxes = [] } = {}) {
+export function createOpenGameRuntime(scene, { targets = [], boxes = [], physics = null, effectsLayer = 0 } = {}) {
   const boxGeometry = new THREE.BoxGeometry(), boxMaterial = new THREE.MeshBasicMaterial();
   const proxies = boxes.map(box => boxProxy(box, boxGeometry, boxMaterial)).filter(Boolean);
   const solids = [...targets, ...proxies];
@@ -79,6 +79,7 @@ export function createOpenGameRuntime(scene, { targets = [], boxes = [] } = {}) 
   const collision = new CollisionProbe();
   const feel = new FeedbackController();
   const vfx = createVfxDirector({ root: 'street-effects', presets: effects });
+  vfx.container.traverse(node => node.layers.set(effectsLayer));
   scene.add(vfx.container);
   const feet = new THREE.Vector3(), end = new THREE.Vector3(), displacement = new THREE.Vector3();
   const previousCameraOffset = new THREE.Vector3();
@@ -94,6 +95,7 @@ export function createOpenGameRuntime(scene, { targets = [], boxes = [] } = {}) 
 
   function move(state, dx, dz, { radius = 0.31, height = 1.75 } = {}) {
     if (dx === 0 && dz === 0) return { x: state.x, z: state.z, blocked: false };
+    if (physics) return physics.queryPath(state,{x:state.x+dx,z:state.z+dz},radius,height);
     feet.set(state.x, state.y ?? 0, state.z);
     displacement.set(dx, 0, dz);
     end.copy(feet).add(displacement);
@@ -109,6 +111,7 @@ export function createOpenGameRuntime(scene, { targets = [], boxes = [] } = {}) 
   // of the frame where a centre-line ray would already have cleared the wall.
   function clipCamera(origin, desired) {
     if (origin.distanceToSquared(desired) < 0.00001) return desired;
+    if (physics) return physics.queryCamera(origin,desired,CAMERA_RADIUS);
     const local = nearby(origin, desired, CAMERA_RADIUS);
     if (!local.length) return desired;
     const hit = collision.sweepSphere(origin, desired, { radius: CAMERA_RADIUS, targets: local, blockingOnly: true });
@@ -116,16 +119,19 @@ export function createOpenGameRuntime(scene, { targets = [], boxes = [] } = {}) 
     return desired;
   }
 
-  function impact(kind, player) {
+  function impact(kind, player, {level=0.55, point=null}={}) {
     if (paused || !player || (kind !== 'clash' && kind !== 'scrape')) return;
     if (kind === 'scrape' && impactCooldown > 0) return;
     const push = kind === 'clash';
     const heading = player.heading ?? 0;
     const reach = push ? 0.3 : 0.59;
-    const position = [player.x - Math.sin(heading) * reach, (player.y ?? 0) + 0.13, player.z - Math.cos(heading) * reach];
-    vfx.play('grit', { position, direction: [0, 1, 0], spread: 0.9, count: push ? 8 : 5 });
-    feel.trigger({ strength: push ? 0.072 : 0.042, duration: push ? 0.19 : 0.13, fovKick: push ? 0.74 : 0.46 });
-    if (!push) impactCooldown = 0.4;
+    const floor = physics?.floorAt(player.x,player.z) ?? player.y ?? 0;
+    const position = point ? [point.x,point.y,point.z] :
+      [player.x - Math.sin(heading)*reach,floor+.13,player.z-Math.cos(heading)*reach];
+    vfx.play('grit',{position,direction:[0,1,0],spread:.9,count:push ? 8 : Math.ceil(2+level*9)});
+    feel.trigger({strength:push ? .072 : .012+.076*level,duration:push ? .19 : .09+.13*level,
+      fovKick:push ? .74 : level*1.42});
+    if (!push) impactCooldown=.16;
   }
 
   function tick(dt, { player, camera, mounted = false, rain = 0 } = {}) {
@@ -143,7 +149,7 @@ export function createOpenGameRuntime(scene, { targets = [], boxes = [] } = {}) 
         const bursts = Math.min(3, Math.floor(wheelDistance / interval));
         wheelDistance %= interval;
         vfx.play(wet ? 'spray' : 'dust', {
-          position: [player.x + x * 0.66, (player.y ?? 0) + 0.09, player.z + z * 0.66],
+          position: [player.x + x * 0.66, (physics?.floorAt(player.x,player.z) ?? player.y ?? 0) + 0.09, player.z + z * 0.66],
           direction: [x * 0.55, 0.7, z * 0.55], spread: 0.62, count: bursts * (wet ? 5 : 2),
         });
       }
@@ -181,7 +187,8 @@ export function createOpenGameRuntime(scene, { targets = [], boxes = [] } = {}) 
   }
   function stats() {
     const state = vfx.getState();
-    return { staticTargets: solids.length, probes, blockedMoves, maxCandidates, activeParticles: state.activeParticles, effects: state.plays };
+    const solidsStats = physics?.stats() ?? {staticTargets:solids.length,probes,blockedMoves,maxCandidates};
+    return { ...solidsStats, activeParticles:state.activeParticles, effects:state.plays };
   }
   function dispose() {
     if (affectedCamera) beforeCamera(affectedCamera);

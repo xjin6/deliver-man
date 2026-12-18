@@ -6,12 +6,36 @@ A bowl of noodles is ready in Beijing. The customer is waiting at the gate, and 
 
 ![A courier stops on Shamian South Street in front of Shamian Christ Church, Guangzhou.](media/shamian-ride.png)
 
+## Make the rider yours
+
+Open **Rider studio** from the district menu or press **I** during a shift. Pick a build, a face and a haircut. Adjust the jaw, cheeks, nose and lips, then try a jacket, trousers, shoes and a helmet. Drag to turn, scroll to zoom and switch between walking and riding to check the fit. Your helmet goes on automatically when you ride.
+
+Use **+** beside any of the three saved looks to store an outfit. Select a number to recall it and choose **Wear this look** to apply it. Your looks stay in this browser. **Esc** discards unapplied changes.
+
+Try **Graphics · Ultra** for higher resolution, finer shadows and more detailed people nearby. Walk past a shop window and watch the view change as you move. At night, look for the light in the apartments above the shops.
+
+## Your phone and music
+
+Press **P** to open the phone. Tap **Home**, click the bar at the bottom or press the **Home** key to switch between Dispatch, the map, your inbox and **Tide Music**. In free roam the phone opens on the home screen. During a shift it starts with nearby offers.
+
+Pick one of three original instrumentals or add an audio file from your computer. Local tracks stay on your device for this session. Put the phone away to ride with music. **K** plays or pauses it and **L** skips to the next track. Pause the game and your music pauses too.
+
+Listen for conversations as you walk past people or press **F** to talk. Voices play offline, and music dips while a character speaks. The **Voices** switch is separate from city sounds. Open the pause menu to toggle **Steady camera**, which starts on.
+
 ## Your first delivery
 
 1. Pick a neighborhood and start a shift. Your phone opens to nearby offers. Read the customer’s note and accept a job. The delivery clock starts the moment you take it.
 2. Ride to the restaurant or press **R** to follow the route. Stop at the counter and press **E** to check in. If the kitchen is still cooking, you can look for another order while you wait.
 3. Check the pickup code, collect the meal with **E**, and head for the customer. You can juggle three orders, but the delivery box holds only two meals. A short detour for one customer can cost you the tip on another.
 4. At the gate, be ready to give the guard the right building or recipient. Press **E** to hand over the food. Late deliveries still earn the base fee, with a smaller tip.
+
+## Go inside
+
+Start in Jinsong and take the first order. After closing your phone, press **B** to step inside the noodle shop. Walk to the counter, check in with **E**, and press **E** again when your meal is ready. Look for the bag on the counter. Press **B** to go outside and **G** to get back on your scooter.
+
+At the other end you can hand over the food at the gate, go inside to reception or take the lift upstairs. Walk straight through the lobby and press **B** beside the lift. Walk through the open doorway and press **E** by the resident. Use **T** to head straight back outside. The delivery clock keeps running indoors.
+
+On your own time, look for green OPEN signs and house icons on the phone map. Drop into a tea shop or bakery. Try **V** to see the street from the rider’s seat. Check your mirrors and watch pedestrians open their umbrellas when the rain starts.
 
 ## Where to ride
 
@@ -22,9 +46,21 @@ A bowl of noodles is ready in Beijing. The customer is waiting at the gate, and 
 | **Shamian, Guangzhou** | Collect shrimp wonton noodles under the covered walkway. In free roam, select Shamian Christ Church on the map and ride to the street facing its bell tower. |
 | **Qinghe Waterfront** | Take the scooter from the old market to the seafront, leave it by the promenade, and walk out for a view of the bay. |
 
-The three real neighborhoods follow mapped streets and building footprints. Shops, residents, handoff points and encounters are written for the game. Qinghe is an original coastal district.
+The three real neighborhoods follow mapped streets and building footprints. Additional buildings, shop interiors, apartments, residents, handoff points and encounters are fictional. Qinghe is an original coastal district.
 
 ## Between orders
+
+In **Qinghe Waterfront → Free roam**, the courier ahead of you is waiting for work. Click a nearby person on foot to close the gap and punch. Click again to alternate hands, or hold the right mouse button to guard. Dragging rotates the camera. Up to four people may surround you. You can run away, and if you fall, you’ll get back up after a short recovery. Counters and walls block contact inside buildings.
+
+Try **X** beside the taxi in free roam. The driver and people nearby may chase you. Drive manually with **W A S D**, switch to the cockpit with **V**, brake with **Space** and press **X** again to get out. You can also take over slow or stopped traffic.
+
+In Beijing, walk toward the blue courier scooter and press **Z**. The owner may come after you. Your orange scooter stays where you left it. Press **G** to dismount and **Z** beside another scooter to switch back. Check the phone map for parked vehicles. Fights and taking someone else’s vehicle affect your neighborhood reputation for the shift.
+
+For a quick crash test, choose **Qinghe Waterfront → Free roam**. Press **G** to mount up, then hold **W** for about two seconds. Watch the wooden shelter come apart, starting at the post you hit. Drag to look around the wreck. Press **T** when the recovery button lights up, or wait about eight seconds to get back on. The delivery clock keeps ticking unless you pause.
+
+The scooter balances itself during ordinary riding. A hard hit or a tight turn on wet pavement can send the rider and scooter tumbling separately. A mirror, mudguard or car bumper can come off, and a hard hit can leave a dent. Temporary fences and shelters can collapse in sections, opening a path through them. Homes and landmarks stay intact. Getting back on leaves the damage in place until you restart the shift.
+
+Try the first stretch of road in Qinghe. Close your phone, roll past the orange cone, and squeeze the brake. The fork compresses and the rider shifts forward. Tap **Y** to bring on a shower and try the same stop with a full delivery box. Allow more room on wet pavement. Cones can tip and roll, and you can nudge cartons and plastic stools out of the way on foot.
 
 Park and walk up to the other couriers, shop staff and gate guards. A mix-up at the counter can end with an apology, a walk away or a brief shoving match. People remember how you treated them during the shift. A guard who trusts you may wave you through next time.
 
@@ -39,12 +75,21 @@ You can also take a whole ride off duty. Switch to night, find a landmark, or us
 | **W A S D** or **arrow keys** | Ride and steer, or move on foot |
 | **Shift** / **Space** | Accelerate or run / brake the scooter |
 | **G** | Get off when stopped, or get back on beside your scooter |
+| **I** | Open Rider studio |
+| **Left click** / **Hold right button** | Punch on foot / guard |
+| **X** | Take a nearby car or get out after stopping |
+| **Z** | Take a courier scooter or switch back to another parked scooter |
+| **B** | Enter a building, take the lift or leave |
+| **V** | Switch between first-person and third-person views |
 | **E** / **F** | Pick up or deliver food / talk to someone nearby |
 | **1**, **2**, **3** | Choose a response during an encounter |
 | **P** / **M** | Open the courier phone / street map |
+| **Home** | Go to the phone home screen |
+| **K** / **L** | Play or pause music / skip to the next track |
 | **Q** / **R** | Switch active order / toggle route assist |
 | **Drag** / **scroll** | Look around / adjust the camera distance |
-| **N** / **T** | Switch day or night / return the scooter to a nearby street |
+| **N** / **T** | Switch day or night / leave a building, recover from a fall or return to a nearby street |
+| **Y** | Start or end a passing shower |
 | **Esc** | Leave a conversation, close the phone, or pause |
 
 [Game, map and asset credits](CREDITS.md)

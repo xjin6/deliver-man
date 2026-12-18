@@ -117,11 +117,12 @@ function realTraffic(root, network, sites, index, city) {
   function update(time, dt, player, trafficGuard = null) {
     const delta = Math.min(0.1, Math.max(0, dt || 0));
     for (const c of cars) {
+      if (c.manual) continue;
       // Drivers give a courier crossing their lane time to pass. Endpoints
       // reverse onto the opposite lane of the same extracted street.
       const near = player ? distance(c.mesh.position, player) : Infinity;
-      const desired = near < 9 ? c.speed * .34 : c.speed;
-      c.actual = THREE.MathUtils.damp(c.actual, desired, 3, delta);
+      const desired = c.yielding ? 0 : near < 9 ? c.speed * .34 : c.speed;
+      c.actual = THREE.MathUtils.damp(c.actual, desired, c.yielding ? 5 : 3, delta);
       const nextPhase = (c.phase + c.actual * delta) % (2 * c.strip.total);
       const forward = nextPhase < c.strip.total,
         s = forward ? nextPhase : 2 * c.strip.total - nextPhase;
@@ -160,16 +161,23 @@ export function createRealDistrict(scene, data) {
   const serviceBuildings = solid.filter((p) => data.id !== 'guangzhou' || p.feature.id !== 'way/509641361:0');
   const locations = placeServices(data, serviceBuildings, network, index);
   const activity = streetActivity(locations, network, index);
-  const { collisionTargets, buildingFootprints, fixtureFootprints, streetSolids, landmarks } = createDistrictArt(
+  const { street, collisionTargets, groundTargets, floorY, buildingFootprints, fixtureFootprints, streetSolids, landmarks } = createDistrictArt(
     root,
     data,
     solid,
     locations,
     network,
-    index
+    index,
+    activity
   );
   const colliders = streetSolids.map((p) => boxAt(p.x, p.z, p.r, p.r, p.height ?? (p.r > 0.2 ? 4.7 : 5.4)));
   const allIndex = makeFootprintIndex([...buildingFootprints, ...water, ...fixtureFootprints, ...colliders.map(polygonBox)], bounds);
+  const streetscape=street.finish(locations,p=>{
+    const road=network.nearestRoad(p), n=p.approach;
+    const sill={x:p.front.x+n.x*.48,z:p.front.z+n.z*.48};
+    return road.distance < 25 && (road.x-p.x)*n.x+(road.z-p.z)*n.z>.12 &&
+      allIndex.freeAt(p.x,p.z,.92) && allIndex.clearSegment(sill,p,.43) && allIndex.clearSegment(p,road,.77);
+  });
   const traffic = realTraffic(root, network, locations, index, data.id);
   function route(from, to) {
     if (!from || !to) return [];
@@ -186,6 +194,7 @@ export function createRealDistrict(scene, data) {
   }
   return {
     root,
+    streetscape,
     region: data.id,
     real: true,
     data,
@@ -193,6 +202,8 @@ export function createRealDistrict(scene, data) {
     landmarks,
     colliders,
     collisionTargets,
+    groundTargets,
+    floorY,
     bounds,
     roads: data.roads,
     footprints: data.buildings,

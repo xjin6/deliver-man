@@ -9,7 +9,8 @@ export function batchRider(root) {
     for (const child of [...parent.children]) if (!child.isMesh) visit(child);
     const buckets = new Map();
     for (const mesh of parent.children) {
-      if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh || mesh.children.length || Array.isArray(mesh.material)) continue;
+      if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh || mesh.children.length ||
+          mesh.userData.crumple || mesh.userData.secondary || Array.isArray(mesh.material)) continue;
       const key = mesh.material.uuid + ':' + mesh.castShadow + ':' + mesh.receiveShadow;
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(mesh);

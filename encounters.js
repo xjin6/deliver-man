@@ -262,5 +262,24 @@ export function createEncounters() {
     return ok;
   }
 
-  return { state, reset, available, start, choose, tick, relation };
+  // Real-time street incidents share the same shift reputation and contacts
+  // as dialogue choices, but cannot sign off an order or close a conversation.
+  function recordIncident({id,name,kind,time}) {
+    if(state.active || !id)return null;
+    const previous=state.reputation;
+    state.now=timeAt(time);
+    const assault=kind==='fight';
+    const contact=contacts.get(id)??{score:0,visits:0,readyAt:0};
+    const score=clamp(contact.score-(assault?1:2),-3,3);
+    contacts.set(id,{score,visits:contact.visits+1,readyAt:Math.max(contact.readyAt,state.now+10)});
+    state.reputation=clamp(previous-(assault?1:2),-12,12);
+    const outcome={kind,time:state.now,actorId:id,name:name||'Neighborhood',orderId:null,
+      title:assault?'Street fight':'Vehicle taken',
+      text:assault?'Word of the fight has reached the neighborhood.':'Neighbors saw you take the vehicle.',
+      reputationDelta:state.reputation-previous,relation:score,relationship:relationship(score)};
+    state.history.unshift(outcome);
+    if(state.history.length>30)state.history.pop();
+    return outcome;
+  }
+  return { state, reset, available, start, choose, tick, relation,recordIncident };
 }

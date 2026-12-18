@@ -75,8 +75,9 @@ export function createCourierRun(root, teaShop, variant, district = null, crowd 
   const actor = { id: 'rider-loop', name: 'Chuan', role: 'courier', locationId: null,
     placeName: teaShop.name + ' curbside', x: 0, z: 0, mounted: true };
   const bikeId='rider-loop-bike';
-  let travelled, nextStop, speed, direction, yaw, departAt, readyAt, flagged, flagReady, rig, seated;
+  let travelled, nextStop, speed, direction, yaw, departAt, readyAt, flagged, flagReady, rig, seated, taken;
   function reset() {
+    taken=false;
     travelled = run.initial; nextStop = run.firstStop;
     speed = 2.2; direction = run.at(travelled, bike); yaw=direction.yaw;
     departAt = 0; readyAt = 0; flagged = false; flagReady = 0; actor.carrying = false;
@@ -120,6 +121,7 @@ export function createCourierRun(root, teaShop, variant, district = null, crowd 
     return actor;
   }
   function update(now, dt, player) {
+    if (taken) return;
     if (actor.mounted) {
       const remaining = Math.max(0, nextStop - travelled);
       const limit = direction.curve ? 2 : 3.9;
@@ -156,9 +158,9 @@ export function createCourierRun(root, teaShop, variant, district = null, crowd 
     }
     if (Math.hypot(player.x - bike.x, player.z - bike.z) > 66) { if (rig) rig.group.visible = false; return; }
     if (!rig) {
-      rig = createRider({ parked: true });
+      rig = createRider({ parked: true, livery:'loop' });
       batchRider(rig.group);
-      seated = createCharacter({ role: 'rider', variant, seated: true });
+      seated = createCharacter({ role: 'rider', variant, ...actor.identity, seated: true });
       seated.group.position.y = -.021;
       rig.group.add(seated.group); rig.group.name = 'rider-loop-scooter'; root.add(rig.group);
     }
@@ -170,6 +172,7 @@ export function createCourierRun(root, teaShop, variant, district = null, crowd 
   }
   function standTarget(now) { return !flagged && now < departAt ? shopStop : sideStand; }
   function remount(now) {
+    if(taken || actor.fight) return false;
     if (now < departAt || Math.hypot(actor.x - sideStand.x, actor.z - sideStand.z) > .09) return false;
     if(crowd && !crowd.canPlace(actor.id,bike,{kind:'bike',heading:yaw,ignore:[bikeId]}))return false;
     actor.mounted = true; actor.carrying = false; actor.x = bike.x; actor.z = bike.z; speed = 0;
@@ -177,5 +180,18 @@ export function createCourierRun(root, teaShop, variant, district = null, crowd 
     return true;
   }
   reset();
-  return { actor, reset, update, flagDown, standTarget, remount };
+  function vehicle() {
+    if(taken || !rig?.group.visible) return null;
+    return {id:'loop',owner:actor.id,x:bike.x,z:bike.z,heading:yaw,speed,occupied:actor.mounted,
+      crowdId:actor.mounted?actor.id:bikeId};
+  }
+  function release(now) {
+    if(!vehicle() || (actor.mounted&&!park(now,true))) return null;
+    taken=flagged=true;
+    actor.carrying=false;
+    seated.group.visible=false;
+    crowd?.remove(bikeId);
+    return rig;
+  }
+  return { actor, reset, update, flagDown, standTarget, remount, vehicle, release };
 }

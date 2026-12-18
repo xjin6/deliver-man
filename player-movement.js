@@ -33,7 +33,7 @@ export function keepLensOutsidePeople(origin, eye, bodies) {
   }
 }
 
-export function createPlayerMovement(runtime, crowd, freeAt) {
+export function createPlayerMovement(runtime, crowd, freeAt, clearOfProps = () => true) {
   function walk(from, dx, dz, ignore) {
     const world = runtime.move(from, dx, dz, { radius: footShape.radius, height: 1.75 });
     const result = crowd.resolve('player', from, world.x - from.x, world.z - from.z, {
@@ -49,15 +49,15 @@ export function createPlayerMovement(runtime, crowd, freeAt) {
         const a = station(p, s);
         return freeAt(a.x, a.z, bikeShape.radius);
       }) && crowd.canPlace('player', p, { ...bikeShape, heading: p.heading, ignore })
+      && clearOfProps(p.x,p.z,bikeShape.radius,1.08,p.heading,bikeShape.halfSegment)
     );
   }
   function testBikeStep(from, to) {
     for (const s of bikeStations) {
       const a = station(from, s),
         b = station(to, s);
-      if (!freeAt(b.x, b.z, bikeShape.radius - 0.005)) return { blocked: true };
       const end = runtime.move(a, b.x - a.x, b.z - a.z, { radius: bikeShape.radius, height: 1.76 });
-      if (!near(end, b)) return { blocked: true };
+      if (!near(end, b) || !freeAt(b.x,b.z,bikeShape.radius-.005)) return {blocked:true, normal:end.normal};
     }
     // Rotation is sampled independently of translation. Keep the centreline
     // clear at its old and new angle; cap rotation increments below a shoulder width.
@@ -117,7 +117,8 @@ export function createPlayerMovement(runtime, crowd, freeAt) {
       spots.sort((a, b) => score(a) - score(b));
     }
     for (const p of spots) {
-      if (!freeAt(p.x, p.z, 0.32) || !crowd.canPlace('player', p, footShape)) continue;
+      if (!freeAt(p.x, p.z, 0.32) || !crowd.canPlace('player', p, footShape) ||
+          !clearOfProps(p.x,p.z,footShape.radius,1.75)) continue;
       if (near(walk(bike, p.x - bike.x, p.z - bike.z), p)) return p;
     }
     return null;
@@ -127,13 +128,13 @@ export function createPlayerMovement(runtime, crowd, freeAt) {
     if (!fitsBike(bike, ignore)) return false;
     return near(walk(player, bike.x - player.x, bike.z - player.z, ignore), bike);
   }
-  function safeParking(nearby) {
-    if (fitsBike(nearby)) return nearby;
+  function safeParking(nearby, ignore) {
+    if (fitsBike(nearby, ignore)) return nearby;
     for (const r of [0.65, 1.25, 2.1, 3.3, 4.8, 7.2])
       for (let i = 0; i < 12; i++) {
         const a = nearby.heading + (i * Math.PI) / 6,
           p = { x: nearby.x + r * Math.cos(a), z: nearby.z + r * Math.sin(a), heading: nearby.heading };
-        if (fitsBike(p)) return p;
+        if (fitsBike(p, ignore)) return p;
       }
     return null;
   }

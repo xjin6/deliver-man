@@ -15,16 +15,16 @@ function groundHeight(x, z) {
   return streetDistance <= CITY.roadHalf ? 0.034 : 0.166;
 }
 
-export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clearInput, notify, record, orders, selectedOrder, runtime, movement, crowd, floorAt = groundHeight }) {
+export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clearInput, notify, record, orders, selectedOrder, runtime, movement, crowd, floorAt = groundHeight, onMountChange, voices, profile }) {
   const rules = createEncounters();
   const calledAfter = new Map();
   let incident = null;
-  const pedestrian = createCharacter({ role: 'player' });
+  let pedestrian = createCharacter({ role: 'player',profile });
   const firstBag = createTakeoutBag();
   const carried = ['L', 'R'].map((side, index) => {
     const bag = index ? firstBag.clone() : firstBag;
     bag.visible = false; pedestrian.group.add(bag);
-    return { bag, hand: pedestrian.group.getObjectByName('finger3-1.' + side) };
+    return { side, bag, hand: pedestrian.group.getObjectByName('finger3-1.' + side) };
   });
   scene.add(pedestrian.group);
   const stride = {x:0,z:0};
@@ -78,6 +78,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     if (!spot) { notify('No room to dismount','Move the scooter to a clear spot, then try again.',2.5); return false; }
     stop();
     parked = { x: player.x, z: player.z, heading: player.heading };
+    onMountChange();
     rider.group.position.set(parked.x, 0, parked.z); rider.group.rotation.y = parked.heading;
     player.x = spot.x; player.z = spot.z;
     rider.setMounted(false); pedestrian.group.visible = true; onFoot = true;
@@ -96,9 +97,14 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
       notify('Your scooter is parked', `Your scooter is ${Math.ceil(distance(player, parked))} m away. Walk over and press G.`); return false;
     }
     if (!movement.canRemount(player,parked)) { notify('No room to get on','Walk up to the handlebars from a clear side.',2.5); return false; }
-    stop(); player.x = parked.x; player.z = parked.z; player.heading = parked.heading; parked = null; onFoot = false;
+    return boardBike(parked);
+  }
+  function boardBike(bike) {
+    stop(); player.x = bike.x; player.z = bike.z; player.heading = bike.heading; parked = null; onFoot = false;
+    player.signal=null; player.arrivalView=null; player.bumpUntil=0;
     crowd.setPlayer(player,onFoot,null);
     pedestrian.group.visible = false; rider.setMounted(true); document.body.classList.remove('on-foot');
+    onMountChange();
     return true;
   }
   function start(actor, order, automatic = false) {
@@ -158,10 +164,15 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     const active = rules.state.active;
     panel.hidden = !active;
     document.body.classList.toggle('in-conversation', Boolean(active));
-    if (!active) { lastPanel = null; return; }
+    if (!active) {
+      if(lastPanel) voices?.dialogue(null);
+      lastPanel = null;
+      return;
+    }
     const signature = [active.actorId, active.phase, active.title, active.line, active.round, active.cue, active.choices.map(c => c.id).join(',')].join('|');
     if (signature === lastPanel) return;
     lastPanel = signature;
+    voices?.dialogue(active);
     const clash = active.phase === 'clash';
     panel.classList.toggle('in-clash', clash);
     $('street-kicker').textContent = [active.placeName, roles[active.role], active.relationship].filter(Boolean).join(' · ');
@@ -187,7 +198,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     player.x=result.x; player.z=result.z;
     crowd.setPlayer(player,true,parked);
   }
-  function update(dt, { cameraAngle, keys, touches, locked }) {
+  function update(dt, { cameraAngle, keys, touches, locked, fight }) {
     const now = player.time;
     const tick = rules.tick(now);
     if (tick?.outcome) finish(tick.outcome);
@@ -222,11 +233,11 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
       }
     } else { stride.x = stride.z = 0; }
     const travelled = Math.hypot(player.x-previousX,player.z-previousZ);
-    player.speed = dt>0 ? travelled/dt : 0;
+    player.speed = fight?.speed>0 ? fight.speed : dt>0 ? travelled/dt : 0;
     if (player.speed>.045) { motion='walk'; intensity=Math.min(1.3,player.speed/1.65); }
     else if (motion==='walk') motion='idle';
     let accent = 0;
-    if (now < reactionUntil && motion !== 'walk') {
+    if (!fight && now < reactionUntil && motion !== 'walk') {
       motion = pose;
       const beat = Math.sin(Math.PI * THREE.MathUtils.clamp((reactionUntil - now) / 0.76, 0, 1));
       accent = (pose === 'scuffle' ? 0.31 : pose === 'recoil' ? -0.22 : 0) * beat;
@@ -234,10 +245,13 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     // Clip the visual lunge too; the root must not leave the physical body
     // on the other side of a counter, a scooter or another person's shoulders.
     const visual = accent ? movement.walk(player,-Math.sin(player.heading)*accent,-Math.cos(player.heading)*accent) : player;
-    const x = visual.x, z = visual.z;
-    pedestrian.group.position.set(x, floorAt(x, z), z); pedestrian.group.rotation.y = player.heading;
-    const meals = orders().filter(item => item.status === 'delivering').length;
-    pedestrian.update(now, { motion, intensity, speed:player.speed, carrying:meals });
+    animatePedestrian({x:visual.x,z:visual.z,heading:player.heading,speed:player.speed},now,dt,motion,intensity,floorAt,fight);
+  }
+  function animatePedestrian(body, now, dt, motion, intensity, ground, fight) {
+    pedestrian.group.position.set(body.x, ground(body.x, body.z), body.z);
+    pedestrian.group.rotation.y = body.heading;
+    const meals = fight?0:orders().filter(item => item.status === 'delivering').length;
+    pedestrian.update(now, { motion, intensity, speed:body.speed, carrying:meals, floorAt:ground, fight });
     carried.forEach(({ bag, hand }, index) => {
       bag.visible = index < meals;
       if (bag.visible) {
@@ -258,9 +272,13 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     const actor = street.get(active.actorId);
     const gap = distance(player, actor), angle = angleTo(player, actor), sideX = Math.cos(angle) * frameSide, sideZ = -Math.sin(angle) * frameSide;
     const mx = (player.x + actor.x) * 0.5, mz = (player.z + actor.z) * 0.5;
-    const range = THREE.MathUtils.clamp(gap * 0.68 + 1.05, 2.0, 4.2);
-    position.set(mx + sideX * range + Math.sin(angle) * 0.84, 1.55, mz + sideZ * range + Math.cos(angle) * 0.84);
-    target.set(mx, active.phase === 'clash' ? 1.08 : 1.19, mz);
+    const clash=active.phase==='clash';
+    const range = THREE.MathUtils.clamp(gap * .64 + .92, 1.92, 4.2);
+    const shoulder=clash?.84:1.21;
+    const ground=floorAt(mx,mz);
+    position.set(mx + sideX * range + Math.sin(angle) * shoulder, ground+1.56, mz + sideZ * range + Math.cos(angle) * shoulder);
+    const focus=clash?0:Math.min(.28,gap*.14);
+    target.set(mx-Math.sin(angle)*focus, ground+(clash?1.08:1.31), mz-Math.cos(angle)*focus);
     return true;
   }
   function refresh(available, phoneOpen) {
@@ -273,6 +291,27 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     $('street-reputation').textContent = `Reputation ${rules.state.reputation > 0 ? '+' : ''}${rules.state.reputation}`;
     syncPanel();
   }
-  return { reset, stand, toggleMount, startNearby, startHandoff, choose, update, refresh, dialogueShot, ridingContact,
+  function redress(next) {
+    const old=pedestrian;
+    next.group.position.copy(old.group.position);
+    next.group.quaternion.copy(old.group.quaternion);
+    next.group.visible=old.group.visible;
+    for (const item of carried) {
+      item.hand=next.group.getObjectByName('finger3-1.'+item.side);
+      item.bag.userData.held=false;
+      next.group.add(item.bag);
+    }
+    (old.group.parent??scene).add(next.group);
+    pedestrian=next;
+    old.dispose();
+  }
+  return { reset, stand, toggleMount, startNearby, startHandoff, choose, update, refresh, dialogueShot, ridingContact,redress,
+    reportIncident(id,kind) {
+      const outcome=rules.recordIncident({id,kind,time:player.time,name:street.get(id)?.name});
+      if(outcome)record(outcome);
+    },
+    get reputation(){return rules.state.reputation;},
+    get avatar(){return pedestrian.group;}, animatePedestrian, stop, boardBike,
+    get secondaryMotion() { return pedestrian.secondaryMotion; },
     get onFoot() { return onFoot; }, get parked() { return parked; }, get active() { return rules.state.active; } };
 }

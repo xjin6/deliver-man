@@ -1,4 +1,5 @@
 import { districtBase, mapProjection } from './real-maps/cartography.js';
+import { createPhoneApps } from './phone-audio/ui.js';
 
 const TAB_IDS = ['offers', 'deliveries', 'map', 'messages'];
 const STATUS = {
@@ -132,6 +133,7 @@ export function createPhone({ mount, onAction = () => {} }) {
   const place = id => data.placesById instanceof Map ? data.placesById.get(id) : data.placesById?.[id];
   const allPlaces = () => data.placesById instanceof Map ? Array.from(data.placesById.values()) : Object.values(data.placesById || {});
   const emit = (action, id) => onAction(action, id);
+  const apps=createPhoneApps({overlay,english:true,navigate:setTab});
 
   function offerCard() {
     const card = document.createElement('article');
@@ -234,19 +236,22 @@ export function createPhone({ mount, onAction = () => {} }) {
     const places = mapData.places?.length ? mapData.places : allPlaces();
     const target = typeof mapData.target === 'string' ? places.find(item => item.id === mapData.target) : mapData.target;
     const selected = places.find(item => String(item.id) === String(selectedMapId)) || target;
-    const visitable = places.filter(p => p.type === 'landmark');
+    const visitable = places.filter(p => p.type === 'landmark' || p.type === 'customer' || p.type==='restaurant')
+      .sort((a,b)=>Number(!!b.realLandmark)-Number(!!a.realLandmark));
     const signature = visitable.map(p=>p.id).join('|');
     if (signature !== landmarkSignature) {
       landmarkSignature = signature;
       landmarks.replaceChildren(...visitable.map(p => {
         const button = document.createElement('button'); button.type = 'button'; button.dataset.place = p.id;
-        button.textContent = p.name; button.onclick = () => { selectedMapId = p.id; renderMap(); };
+        button.textContent = p.name;
+        if (p.interior || p.type!=='landmark') button.classList.add('indoor-link');
+        button.onclick = () => { selectedMapId = p.id; renderMap(); };
         return button;
       }));
       landmarks.hidden = !visitable.length;
     }
     for (const b of landmarks.children) b.setAttribute('aria-pressed',String(b.dataset.place === selected?.id));
-    directions.hidden = selected?.type !== 'landmark' || mapData.waypoint?.id === selected?.id;
+    directions.hidden = !selected || mapData.waypoint?.id === selected.id;
     directions.dataset.place = selected?.id || '';
     cancelDirections.hidden = !mapData.waypoint;
     if (!selected) {
@@ -255,14 +260,14 @@ export function createPhone({ mount, onAction = () => {} }) {
       text('.phone-map-detail-text', 'Tap a shop, address, or landmark to see details.');
       return;
     }
-    text('.phone-map-detail-kicker', selected.realLandmark ? 'Mapped landmark · OSM' : selected.type === 'restaurant' ? 'Pickup' : selected.type === 'landmark' ? 'Game landmark' : 'Drop-off');
+    text('.phone-map-detail-kicker', selected.realLandmark ? 'Mapped landmark · OSM' : selected.interior ? 'Walk-in shop · B' : selected.type === 'restaurant' ? 'Pickup · B to enter' : selected.type === 'landmark' ? 'Game landmark' : 'Lobby · B to enter');
     text('.phone-map-detail-name', selected.name || selected.label || 'Destination');
     const order = (data.orders || []).find(item => item.restaurantId === selected.id || item.customerId === selected.id);
     text('.phone-map-detail-text', selected.description || (order?.customerId === selected.id ? `${order.customerName || 'Customer'} · ${order.address || selected.name}${order.note ? ` · ${order.note}` : ''}` : selected.type === 'restaurant' ? 'Open Orders at the shop for your pickup code.' : selected.type === 'landmark' ? 'Ride to a nearby street and explore on foot.' : 'Follow the route and confirm the handoff when you arrive.'));
   }
 
   function renderMap() {
-    if (!open || tab !== 'map') return;
+    if (!open || apps.app!=='dispatch' || tab !== 'map') return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const size = Math.max(260, Math.round(canvas.clientWidth || 320));
@@ -374,6 +379,13 @@ export function createPhone({ mount, onAction = () => {} }) {
       reservePin(p, 4);
       labels.push({ p, label: 'Courier', priority: 0 });
     }
+    for (const parked of mapData.parkedVehicles??[]) {
+      const p=xy(parked);
+      const original=parked.id==='home';
+      const label=original?'Original scooter':parked.variant?'Car':'Scooter';
+      ctx.fillStyle=original?'#ac580d':'#12636a';ctx.fillRect(p.x-4,p.y-4,8,8);
+      ctx.font='600 10px sans-serif';ctx.textAlign='left';ctx.fillText(label,p.x+7,p.y+3);
+    }
     if (mapData.parked) {
       const p = xy(mapData.parked);
       ctx.fillStyle = '#825a30'; ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
@@ -441,6 +453,7 @@ export function createPhone({ mount, onAction = () => {} }) {
     }
     mount.querySelector('.phone-history').hidden = !recent.length;
     const unread = (data.messages || []).filter(message => !message.read).length;
+    if (open) apps.setData(data);
     const messageBadge = mount.querySelector('[data-badge="messages"]');
     messageBadge.hidden = unread === 0;
     putText(messageBadge, unread > 9 ? '9+' : unread);
@@ -454,8 +467,10 @@ export function createPhone({ mount, onAction = () => {} }) {
   }
 
   function setTab(id) {
+    if (id==='home'||id==='music') {apps.choose(id);return;}
     if (!TAB_IDS.includes(id)) return;
-    scrollPositions[tab] = content.scrollTop;
+    if (apps.app==='dispatch')scrollPositions[tab] = content.scrollTop;
+    apps.choose('dispatch');
     tab = id;
     mount.querySelectorAll('.phone-panel').forEach(panel => { panel.hidden = panel.dataset.panel !== id; });
     mount.querySelectorAll('.phone-tab').forEach(button => {
@@ -473,7 +488,7 @@ export function createPhone({ mount, onAction = () => {} }) {
     overlay.classList.toggle('phone-is-open', open);
     overlay.setAttribute('aria-hidden', String(!open));
     overlay.inert = !open;
-    if (open && !wasOpen) mount.querySelector('.phone-close').focus({ preventScroll: true });
+    if (open && !wasOpen) { apps.setData(data); apps.focus(); }
     if (!open && wasOpen && previousFocus?.isConnected && previousFocus.getClientRects().length) previousFocus.focus({ preventScroll: true });
     if (open && tab === 'map') renderMap();
   }
@@ -484,7 +499,7 @@ export function createPhone({ mount, onAction = () => {} }) {
 
   overlay.addEventListener('keydown', event => {
     if (!open || event.key !== 'Tab') return;
-    const buttons = [...overlay.querySelectorAll('button:not(:disabled)')].filter(button => button.getClientRects().length);
+    const buttons = [...overlay.querySelectorAll('button:not(:disabled),input[type="range"]')].filter(button => button.getClientRects().length);
     const first = buttons[0], last = buttons[buttons.length - 1];
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -514,5 +529,15 @@ export function createPhone({ mount, onAction = () => {} }) {
   const resize = () => { if (open && tab === 'map') renderMap(); };
   window.addEventListener('resize', resize);
   setData(data);
-  return { setData, setOpen, setTab, drawMap, get isOpen() { return open; }, destroy() { window.removeEventListener('resize', resize); mount.innerHTML = ''; } };
+  function reset(next='home') {
+    selectedMapId=null;
+    for(const id of TAB_IDS)scrollPositions[id]=0;
+    content.scrollTop=0;
+    apps.reset(next);
+  }
+  return { setData, setOpen, setTab, drawMap, reset,
+    musicToggle:apps.musicToggle, musicNext:apps.musicNext,
+    setPaused:apps.setPaused, setDucked:apps.setDucked,stats:()=>({tab,...apps.stats()}),
+    get isOpen() { return open; },
+    destroy() { apps.dispose();window.removeEventListener('resize', resize); mount.innerHTML = ''; } };
 }

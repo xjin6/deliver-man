@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { distance, footprintOf, projectSegment } from './navigation.js';
-import { districtSurfaces, leavesTexture } from './district-surfaces.js';
+import { leavesTexture } from './district-surfaces.js';
+import { districtMaterials } from '../streetscape/surfaces.js';
+import { planInfill } from '../streetscape/infill.js';
+import { createStreetscape } from '../streetscape/index.js';
 import { neighborhoodLandmark } from './neighborhood-landmarks.js';
 import { createShamianLandmark } from './shamian-landmark/index.js';
 
@@ -168,6 +171,7 @@ function fillAreas(root, features, material, y) {
     const mesh = new THREE.Mesh(geometry(arr), material);
     mesh.receiveShadow = true;
     root.add(mesh);
+    return mesh;
   }
 }
 // A facade fixture has one oriented box for the physical sweep and the same
@@ -388,19 +392,7 @@ function storefront(root, batch, place, city, index, register) {
   box(0.31, 0, 1.21, 0.97, 2.43, 0.085, '#433c35', false, 'closed-door');
   box(0.37, 0.08, 1.54, 0.56, 1.23, 0.035, '#809a96', true);
   box(0.42, -0.33, 1.12, 0.06, 0.32, 0.045, '#d7c3a0');
-  const title = at(0.33, 0);
-  placeSign(
-    root,
-    place.name,
-    place.type === 'restaurant' ? 'COURIER PICKUP' : 'DELIVERY GATE',
-    color,
-    title.x,
-    3.39,
-    title.z,
-    yaw,
-    wide,
-    0.94
-  );
+  // The sign and its frame are attached together in serviceFront.
   if (place.type === 'restaurant') {
     box(0.88, 0, 2.78, wide + 0.2, 0.13, 1.6, color, false, 'awning');
     for (let i = 0; i < 16; i++) {
@@ -453,20 +445,6 @@ function storefront(root, batch, place, city, index, register) {
     arch.castShadow = true;
     root.add(arch);
     box(1.56, 0, 3.7, wide + 0.48, 0.19, 0.39, '#dacdb0');
-    // Move the readable shop board to the outside of the colonnade.
-    if (place.type === 'restaurant')
-      placeSign(
-        root,
-        place.name,
-        '',
-        color,
-        p.x + n.x * 0.26,
-        3.49,
-        p.z + n.z * 0.26,
-        yaw,
-        wide * 0.57,
-        0.53
-      );
   }
 }
 
@@ -557,15 +535,11 @@ function facadeAccessories(poly, id, batch, network, index, site, city, register
         along = (k + 0.5) * step;
       const floorCount = Math.min(floors, 6);
       for (let f = 1; f < floorCount; f++) {
+        // Keep the cornice line and the shop sign clear of protruding slabs.
+        if ((f===1&&site) || (city==='shanghai'&&f===floors-1)) continue;
         const base = f * floorH,
           seed = id * 51 + i * 13 + k * 7 + f;
-        if (rand(seed, 32) < 0.18) {
-          // Side-mounted condenser and its grilles cast a small real shadow.
-          const x = along + step * 0.29;
-          box(x, 0.23, base + 0.78, 0.59, 0.42, 0.41, '#bdbbad');
-          for (let bar = -2; bar < 3; bar++)
-            box(x + bar * 0.085, 0.448, base + 0.78, 0.034, 0.32, 0.022, '#737e79');
-        }
+
         if ((k + id) % 4 !== 0 || (f % 2 && id % 3 === 0)) continue;
         const w = Math.min(1.82, step * 0.73);
         box(along, 0.37, base + 0.63, w + 0.19, 0.13, 0.86, '#aaa796');
@@ -744,8 +718,9 @@ function roadDecor(root, batches, data, locations, network, index) {
   return [...treeSites.map((p) => ({ ...p, r: 0.24 })), ...lampSites.map((p) => ({ ...p, r: 0.095 }))];
 }
 
-export function createDistrictArt(root, data, polygons, locations, network, index) {
-  const surfaces = districtSurfaces(data.id),
+export function createDistrictArt(root, data, polygons, locations, network, index, activity) {
+  const street=createStreetscape(root,data.id,data.width,data.depth);
+  const surfaces = districtMaterials(data.id),
     collisionTargets = [],
     buildingFootprints = [],
     fixtureFootprints = [],
@@ -768,7 +743,7 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
   far.rotation.x = -Math.PI / 2;
   far.position.y = -0.09;
   root.add(far);
-  fillAreas(root, data.parks, surfaces.green, -0.031);
+  const parks = fillAreas(root, data.parks, surfaces.green, -0.031);
   fillAreas(root, data.water, surfaces.water, -0.019);
   const collisionMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   for (const [i, poly] of polygons.entries()) {
@@ -790,13 +765,15 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
     collisionTargets.push(mesh);
     bodyParts[i % 3].push(body.wall);
     tops.push(body.roof);
+    const site=locations.find((l) => l.buildingId === poly.feature.id);
+    street.polygon(poly,i,site,network,index);
     facadeAccessories(
       poly,
       i,
       batches,
       network,
       index,
-      locations.find((l) => l.buildingId === poly.feature.id),
+      site,
       data.id,
       register
     );
@@ -810,9 +787,8 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
     mesh.castShadow = name.includes('Building');
     root.add(mesh);
     for (const g of parts) g.dispose();
+    return mesh;
   }
-  bodyParts.forEach((g, i) => combine(g, surfaces.walls[i], 'Building facade'));
-  combine(tops, surfaces.roof, 'Building roof');
   const roads = [],
     pavers = [];
   for (const rd of data.roads) {
@@ -822,12 +798,19 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
     const outer = streetStrip(rd.points, width + (foot ? 0 : 3.1), foot ? 0.037 : 0.023);
     if (outer) pavers.push(outer);
     if (!foot) {
+      for (let k=1;k<rd.points.length;k++) {
+        const [[x,z],[bx,bz]]=[rd.points[k-1],rd.points[k]];
+        street.road({x,z},{x:bx,z:bz},width);
+      }
       const r = streetStrip(rd.points, width, 0.048);
       if (r) roads.push(r);
     }
   }
-  combine(pavers, surfaces.paving, 'Sidewalk paving');
-  combine(roads, surfaces.road, 'Asphalt road');
+  const groundTargets = [
+    parks,
+    combine(pavers, surfaces.paving, 'Sidewalk paving'),
+    combine(roads, surfaces.road, 'Asphalt road'),
+  ].filter(Boolean);
   for (const [i, place] of locations.entries()) {
     const a = place.roadPoint,
       b = place,
@@ -845,6 +828,7 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
       m.name = 'Handoff path';
       m.receiveShadow = true;
       root.add(m);
+      groundTargets.push(m);
     }
     storefront(root, batches, place, data.id, i, register);
   }
@@ -898,9 +882,40 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
       );
     }
   }
+  const {lots,trees}=planInfill({data,network,activity,locations,landmark,polygons,fixtures:fixtureFootprints,solids:streetSolids});
+  for(const [i,{poly,p,n,width,depth,height,seed}] of lots.entries()){
+    const body=makeBody(poly,'infill');
+    const mesh=new THREE.Mesh(body.solid,collisionMaterial);
+    mesh.userData.entityId=poly.feature.id;
+    mesh.name=poly.feature.id;
+    collisionTargets.push(mesh);
+    fixtureFootprints.push(poly);
+    bodyParts[(i+1)%3].push(body.wall);
+    tops.push(body.roof);
+    const yaw=Math.atan2(n.x,n.z);
+    batches.push('box','#bdb3a3',p.x,height+.08,p.z,width+.33,.22,depth+.33,yaw);
+    batches.push('box','#787970',p.x,height+.69,p.z,width*.36,1.15,depth*.41,yaw);
+    if(seed%2) batches.push('pipe','#626962',p.x+1,height+1.74,p.z,.055,3.48,.055);
+    street.polygon(poly,i+161,null,network,index);
+  }
+  for(const {x,z,seed,n} of trees) {
+    const yaw=Math.atan2(n.x,n.z);
+    streetTree(batches,x,z,seed,data.id);
+    streetSolids.push({x,z,r:.25,height:5.7});
+    batches.push('box','#71695b',x,.016,z,1.32,.128,1.31,yaw);
+    for(const sign of [-1,1]){
+      batches.push('box','#9d9d84',x+sign*.61*n.x,.084,z+sign*.61*n.z,1.34,.106,.124,yaw);
+      batches.push('box','#9d9d84',x+sign*.61*n.z,.084,z-sign*.61*n.x,.124,.106,1.16,yaw);
+    }
+  }
+  bodyParts.forEach((g, i) => combine(g, surfaces.walls[i], 'Building facade'));
+  combine(tops, surfaces.roof, 'Building roof');
   batches.finish();
   return {
+    street,
     collisionTargets,
+    groundTargets,
+    floorY: ground.position.y,
     buildingFootprints,
     fixtureFootprints,
     streetSolids,

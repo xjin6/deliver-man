@@ -284,8 +284,8 @@ function buildBody(variant) {
     p.box('paint', [0.137, bus ? 0.25 : 0.105, bus ? 0.125 : 0.155], [side * (half + 0.083), mirrorY, mirrorZ + 0.013], [0, side * -0.14, 0], 0.041);
     p.box('alloy', [0.096, bus ? 0.19 : 0.073, 0.008], [side * (half + 0.085), mirrorY, mirrorZ - 0.072], [0, side * -0.14, 0], 0.014);
   }
-  p.box('trim', [spec.width * 0.86, 0.060, 0.045], [0, 0.38, end + 0.007]);
-  p.box('trim', [spec.width * 0.86, 0.063, 0.045], [0, 0.39, -end - 0.007]);
+  p.box('front-bumper', [spec.width * 0.86, 0.105, 0.075], [0, 0.38, end + 0.007]);
+  p.box('rear-bumper', [spec.width * 0.86, 0.105, 0.075], [0, 0.39, -end - 0.007]);
   p.label([0.39, 0.113], [0, 0.49, end + 0.037], 1);
   p.label([0.39, 0.113], [0, bus || van ? 0.69 : 0.59, -end - 0.034], 1, [0, Math.PI, 0]);
   const windshieldBase = bus ? [1.27, end - 0.023] : van ? [1.09, 1.79] : [belt + 0.080, 0.93];
@@ -364,9 +364,14 @@ export function createVehicle({ variant = 'sedan', color } = {}) {
   const group = new THREE.Group();
   group.name = 'vehicle-' + variant;
   for (const part of staticCache.get(variant)) {
-    const mat = part.key === 'paint' ? paint : part.key === 'label' ? labels(variant) : materials[part.key];
+    const bumper = part.key.endsWith('-bumper');
+    const mat = bumper ? materials.trim : part.key === 'paint' ? paint : part.key === 'label' ? labels(variant) : materials[part.key];
     const mesh = new THREE.Mesh(part.geometry, mat);
     mesh.name = variant + '-' + part.key;
+    if (bumper) mesh.userData.breakaway = 'bumper';
+    // Lamps, plates and trim must follow the surrounding dent, or they
+    // float in front of a crushed bonnet. Wheels have their own frames.
+    mesh.userData.crumple = part.key !== 'glass';
     mesh.castShadow = ['paint', 'trim', 'contrast'].includes(part.key);
     mesh.receiveShadow = part.key !== 'glass';
     group.add(mesh);
@@ -385,11 +390,15 @@ export function createVehicle({ variant = 'sedan', color } = {}) {
     group.add(wheel); wheels.push(wheel);
   }
   let wheelAngle = 0;
-  function update(speed = 0, dt = 0) {
+  function update(speed = 0, dt = 0, steer = 0) {
     if (!Number.isFinite(speed) || !Number.isFinite(dt)) return;
     wheelAngle = (wheelAngle + speed * Math.max(0, dt) / spec.radius) % (Math.PI * 2);
-    for (const wheel of wheels) wheel.rotation.x = wheelAngle;
+    for (const wheel of wheels) {
+      const angle = wheel.position.z > 0 && Number.isFinite(steer) ? steer : 0;
+      wheel.rotation.set(wheelAngle, angle, 0, 'YXZ');
+    }
   }
+  function resetWheels() { wheelAngle=0; update(); }
   group.userData.vehicle = { variant, width: spec.width, length: spec.length, height: spec.height, radius: spec.radius, forward: '+Z', sharedGeometry: true };
-  return { group, update };
+  return { group, update, resetWheels };
 }

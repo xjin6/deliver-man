@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { CITY } from './city3d.js';
-import { createCharacter } from './character-model.js';
+import { createStreetPopulation } from './street-population/population.js';
 
-/** Decorative street life and queryable signals; existing city traffic is untouched. */
-export function createWorldLife(scene, { locations = [], traffic = [], district = null, crowd = null } = {}) {
+/** Street life, weather and signals share one district clock. */
+export function createWorldLife(scene, { locations = [], scenery = [], district = null, crowd = null, camera = null } = {}) {
   const root = new THREE.Group();
   root.name = 'street-life';
   scene.add(root);
@@ -21,10 +21,6 @@ export function createWorldLife(scene, { locations = [], traffic = [], district 
     white: mat('#eee4cc'),
     yellow: mat('#e9b642'),
     orange: mat('#e9823c'),
-    skin: mat('#d9af88'),
-    shoes: mat('#273b42'),
-    trousers: mat('#43515a'),
-    clothes: ['#9b765f', '#718f82', '#c8a26e', '#658492', '#bb8173'].map(color => mat(color)),
     redOff: mat('#472d2d'),
     amberOff: mat('#4a422a'),
     greenOff: mat('#26473d'),
@@ -155,119 +151,11 @@ export function createWorldLife(scene, { locations = [], traffic = [], district 
   }
   const warningLights = closures.flatMap(roadworks);
 
-  const walkers = [];
-  const observer = new THREE.Vector3();
-  const commotion = new THREE.Vector3();
-  const walkLanes = district ? district.walkerPaths.map(({ a, b }) => {
-    const length = Math.hypot(b.x - a.x, b.z - a.z);
-    return { x: (a.x+b.x)/2, z: (a.z+b.z)/2, dx: (b.x-a.x)/length, dz: (b.z-a.z)/length, length, count: 1 };
-  }).filter(lane => lane.length > .1) : [
-    { x: 9.6, z: 24, axis: 'z', length: 13, count: 2 },
-    { x: -9.6, z: -34, axis: 'z', length: 18, count: 2 },
-    { x: -50.4, z: 82, axis: 'z', length: 12, count: 2 },
-    { x: 83, z: 69.6, axis: 'x', length: 16, count: 2 },
-    { x: 129.6, z: -91, axis: 'z', length: 15, count: 2 },
-  ].map(lane => ({ ...lane, dx: lane.axis === 'x' ? 1 : 0, dz: lane.axis === 'z' ? 1 : 0 }));
-  for (const lane of walkLanes) for (let index = 0; index < lane.count; index++) {
-    const seed = walkers.length;
-    const group = new THREE.Group();
-    group.name = 'pedestrian-' + seed;
-    root.add(group);
-    const proxy = new THREE.Group();
-    proxy.name = 'walking-silhouette';
-    group.add(proxy);
-    mesh('sphere', materials.skin, proxy, [0, 1.57, 0], [0.115, 0.14, 0.115]);
-    mesh('box', materials.clothes[seed % materials.clothes.length], proxy, [0, 1.12, 0], [0.31, 0.52, 0.22]);
-    const legs = [], arms = [];
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Group(); leg.position.set(side * 0.088, 0.86, 0); proxy.add(leg);
-      mesh('cylinder', materials.trousers, leg, [0, -0.31, 0], [0.063, 0.63, 0.063]);
-      mesh('box', materials.shoes, leg, [0, -0.66, -0.035], [0.13, 0.1, 0.23]); legs.push(leg);
-      const arm = new THREE.Group(); arm.position.set(side * 0.2, 1.36, 0); proxy.add(arm);
-      mesh('cylinder', materials.clothes[seed % materials.clothes.length], arm, [0, -0.23, 0], [0.047, 0.44, 0.047]);
-      mesh('sphere', materials.skin, arm, [0, -0.48, 0], [0.047, 0.062, 0.045]); arms.push(arm);
-    }
-    walkers.push({
-      group, proxy, detail: null, seed, legs, arms, lane, phase: index * 0.41 + seed * 0.067,
-      speed: 0.65 + seed % 3 * 0.09, side: index * (crowd ? .58 : .46), watchingSince: null, stoppedSeconds: 0,
-      placed:false, outbound:true, travelled:0,
-    });
-  }
-  function updateWalkers(now, position = null, witness = null, dt = 0) {
-    for (const walker of walkers) {
-      const { lane, group } = walker;
-      const walkTime = (walker.watchingSince ?? now) - walker.stoppedSeconds;
-      const cycle = (walkTime * walker.speed / (lane.length * 2) + walker.phase) % 1;
-      const forward = cycle < 0.5;
-      const offset = ((forward ? cycle * 2 : 2 - cycle * 2) - 0.5) * lane.length;
-      const x = lane.x + lane.dx * offset + lane.dz * walker.side;
-      const z = lane.z + lane.dz * offset + lane.dx * walker.side;
-      const oldX=group.position.x,oldZ=group.position.z;
-      if (!crowd) group.position.set(x, district ? district.groundHeight(x,z) : .17, z);
-      else if (!walker.placed) {
-        const start=crowd.resolve(group.name,{x,z},0,0);
-        group.position.set(start.x,district ? district.groundHeight(start.x,start.z) : .17,start.z);
-        walker.outbound=forward;walker.placed=true;
-      }
-      let yaw = Math.atan2(forward ? -lane.dx : lane.dx, forward ? -lane.dz : lane.dz);
-      const watchRadius = walker.watchingSince === null ? 8 : 10;
-      const seesClash = witness && group.position.distanceToSquared(witness) < watchRadius * watchRadius
-        && (!district || district.clearSegment(group.position, witness, 0));
-      if (crowd && dt>0) {
-        const position=group.position;
-        const yielding=crowd.giveWay(group.name,position,dt*1.35);
-        const end=walker.outbound ? .5 : -.5;
-        const target={ x:lane.x+lane.dx*end*lane.length+lane.dz*walker.side,
-          z:lane.z+lane.dz*end*lane.length+lane.dx*walker.side };
-        let next=yielding;
-        if (!next && !seesClash) {
-          if (Math.hypot(target.x-position.x,target.z-position.z)<.06) walker.outbound=!walker.outbound;
-          else next=crowd.stepToward(group.name,position,target,dt*walker.speed);
-        }
-        if(next) {
-          const dx=next.x-position.x,dz=next.z-position.z;
-          if(Math.hypot(dx,dz)>.001)yaw=Math.atan2(-dx,-dz);
-          else yaw=group.rotation.y;
-          position.set(next.x,district?district.groundHeight(next.x,next.z):.17,next.z);
-        } else yaw=group.rotation.y;
-      }
-      const step=dt>0?Math.hypot(group.position.x-oldX,group.position.z-oldZ):0;
-      const speed=dt>0?Math.min(2,step/dt):0;
-      walker.travelled+=step;
-      crowd?.set(group.name,group.position,{speed,heading:yaw});
-      if (seesClash) {
-        walker.watchingSince ??= now;
-        yaw = Math.atan2(group.position.x - witness.x, group.position.z - witness.z);
-      } else if (walker.watchingSince !== null) {
-        walker.stoppedSeconds += now - walker.watchingSince;
-        walker.watchingSince = null;
-      }
-      const turn = Math.atan2(Math.sin(yaw - group.rotation.y), Math.cos(yaw - group.rotation.y));
-      group.rotation.y += turn * (dt ? 1 - Math.exp(-dt * 10) : 1);
-      const hadDetail = walker.proxy.parent !== group;
-      const radius = hadDetail ? 33 : 26;
-      const near = position && group.position.distanceToSquared(position) < radius * radius;
-      if (near) {
-        if (!hadDetail) {
-          walker.detail ??= createCharacter({ role: 'civilian', variant: walker.seed });
-          walker.detail.group.name = 'walking-civilian';
-          group.remove(walker.proxy);
-          group.add(walker.detail.group);
-        }
-        const motion=seesClash && now-walker.watchingSince<.85 ? 'recoil' : speed>.08?'walk':'idle';
-        walker.detail.update(now + walker.phase * 3,{motion,intensity:motion==='walk'?.82:.55,speed,distanceMoved:step,dt});
-        continue;
-      }
-      if (hadDetail) {
-        // Keep the rig for the return trip, outside the render and shadow traversals.
-        group.remove(walker.detail.group);
-        group.add(walker.proxy);
-      }
-      const gait = seesClash ? 0 : Math.sin((crowd ? walker.travelled : walkTime * walker.speed) * 9 + walker.phase * 20) * 0.35;
-      walker.legs[0].rotation.x = gait; walker.legs[1].rotation.x = -gait;
-      walker.arms[0].rotation.x = -gait * 0.7; walker.arms[1].rotation.x = gait * 0.7;
-    }
-  }
+  const observer = new THREE.Vector3(), commotion = new THREE.Vector3();
+  const population = createStreetPopulation(root, {
+    locations:locations.length ? locations : district?.locations ?? [],
+    district, crowd, camera, scenery:[...scenery,...solidProps,...closures],
+  });
 
   const weather = { name: 'Clear', rain: 0, grip: 1, visibility: 1 };
   const particleCount = 680, positions = new Float32Array(particleCount * 3);
@@ -296,7 +184,7 @@ export function createWorldLife(scene, { locations = [], traffic = [], district 
   for (const [x, z, width, depth] of district ? [] : [[0, 38, 2.2, 0.65], [60, 10, 1.4, 0.9], [-60, 98, 1.9, 0.5], [120, -94, 1.7, 0.7]]) {
     mesh('circle', puddleMaterial, root, [x + 4.8, 0.043, z], [width, depth, 1], [-Math.PI / 2, 0, 0]);
   }
-  function update(now = 0, dt = 0, { night = false, rider = null, witness = null } = {}) {
+  function update(now = 0, dt = 0, { night = false, rider = null, witness = null, weatherTime = now } = {}) {
     const elapsed = Math.max(0, Number.isFinite(now) ? now : 0);
     const delta = THREE.MathUtils.clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
     const object = rider?.group || rider;
@@ -307,11 +195,12 @@ export function createWorldLife(scene, { locations = [], traffic = [], district 
     if (hasView) root.worldToLocal(observer);
     const hasClash = Number.isFinite(witness?.x) && Number.isFinite(witness?.z);
     if (hasClash) root.worldToLocal(commotion.set(witness.x, 0, witness.z));
-    updateSignals(elapsed); updateWalkers(elapsed, hasView ? observer : null, hasClash ? commotion : null, delta);
+    updateSignals(elapsed);
     warningLights.forEach(light => { light.material = Math.sin(elapsed * 4.2) > 0 ? materials.amber : materials.amberOff; });
-    const phase = elapsed % 360;
+    const phase = (Number.isFinite(weatherTime) ? weatherTime : elapsed) % 360;
     const targetRain = phase >= 180 && phase <= 210 ? Math.min(1, (phase - 180) / 5, (210 - phase) / 5) : 0;
     weather.rain = THREE.MathUtils.damp(weather.rain, targetRain, 2, delta);
+    population.update(elapsed, hasView ? observer : null, hasClash ? commotion : null, delta, weather.rain);
     weather.name = weather.rain > 0.08 ? 'Light rain' : 'Clear';
     weather.grip = 1 - weather.rain * 0.17; weather.visibility = 1 - weather.rain * 0.24;
     rain.visible = weather.rain > 0.005; rainMaterial.opacity = weather.rain * (night ? 0.52 : 0.66);
@@ -331,14 +220,10 @@ export function createWorldLife(scene, { locations = [], traffic = [], district 
   function reset() {
     Object.assign(weather, { name: 'Clear', rain: 0, grip: 1, visibility: 1 });
     rain.visible = false; rainMaterial.opacity = 0; puddleMaterial.opacity = 0;
-    for (const walker of walkers) {
-      walker.watchingSince = null;
-      walker.stoppedSeconds = 0;
-      walker.placed=false;walker.travelled=0;
-      crowd?.remove(walker.group.name);
-    }
-    updateSignals(0); updateWalkers(0);
+    population.reset();
+    updateSignals(0);
   }
   reset();
-  return { update, weather, closures, solidProps, signalAt, reset };
+  return { update, weather, closures, solidProps, signalAt, reset, populationStats:population.stats,setDetail:population.setDetail,
+    setFight:population.setFight };
 }

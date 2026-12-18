@@ -1,0 +1,169 @@
+import recordings from './recordings.json' with { type: 'json' };
+
+const library=[
+  ['canal','河堤晚风','Canal Breeze','林间列车','Grove Line','City pop',90.828],
+  ['steps','雨巷慢步','After the Rain','青瓦','Green Tile','Lo-fi jazz',97.933],
+  ['flyover','凌晨高架','Midnight Flyover','夜班车','Night Bus','Synthwave',93.362],
+];
+
+export function recordingsFor(english) {
+  return library.map(([id,zh,en,artist,credit,genre,duration])=>({
+    id,title:english?en:zh,artist:english?credit:artist,genre,duration,src:recordings[id]
+  }));
+}
+
+// One media element plays the whole queue. Track changes and ducking never
+// recreate the audio context or involve the simulation/render loops.
+export function createMusicPlayer({english=false,audio=new Audio(),onChange=()=>{}}={}) {
+  const tracks=recordingsFor(english);
+  const t=(cn,en)=>english?en:cn;
+  let index=0, playing=false, paused=false, ducked=false, volume=.42;
+  let loaded=null, sequence=0, alert='', localId=0, fade=null, disposed=false, buffered=0;
+  audio.preload='metadata';
+  audio.volume=volume;
+  function notify() { if (!disposed)onChange(stats()); }
+  function stats() {
+    const song=tracks[index];
+    return {title:song.title,artist:song.artist,track:index,tracks:tracks.length,
+      duration:song.duration,elapsed:loaded===song?audio.currentTime||0:0,volume,
+      playing:playing&&!paused&&!audio.paused,ducked,paused,alert};
+  }
+  function fail() {
+    sequence++;
+    playing=false;
+    audio.pause();
+    alert=t('无法播放这首歌，请切歌或选择其他音频。','Playback failed. Try another track or file.');
+    notify();
+  }
+  function load() {
+    const song=tracks[index];
+    if (loaded===song)return;
+    loaded=song;
+    buffered=0;
+    audio.src=song.src;
+  }
+  async function start() {
+    if (paused||disposed)return;
+    const request=++sequence;
+    alert='';
+    playing=true;
+    load();
+    try {
+      await audio.play();
+      if (request===sequence)notify();
+    } catch {
+      if(request===sequence&&!disposed)fail();
+    }
+  }
+  function stop() {
+    sequence++;
+    playing=false;
+    audio.pause();
+    notify();
+  }
+  function select(n) {
+    if(!Number.isInteger(n))return;
+    const next=((n%tracks.length)+tracks.length)%tracks.length;
+    if(index===next&&loaded)audio.currentTime=0;
+    index=next;
+    return start();
+  }
+  function toggle() {return playing?stop():start();}
+  function seek(seconds) {
+    if (!Number.isFinite(seconds))return;
+    load();
+    const end=tracks[index].duration;
+    buffered=Math.max(0,Math.min(end,seconds));
+    if(audio.readyState>0)audio.currentTime=buffered;
+    notify();
+  }
+  function setPaused(value) {
+    if (paused===!!value)return;
+    paused=!!value;
+    if(paused){sequence++;audio.pause();}
+    else if(playing)start();
+    notify();
+  }
+  function adjust(smooth=false) {
+    clearInterval(fade);
+    const target=volume*(ducked?.26:1);
+    if(!smooth||audio.paused){audio.volume=target;return;}
+    const initial=audio.volume;
+    let i=0;
+    const ticks=ducked?6:18;
+    fade=setInterval(()=>{
+      const scale=++i/ticks;
+      audio.volume=initial*(1-scale)+target*scale;
+      if(i>=ticks)clearInterval(fade);
+    },16);
+  }
+  function setVolume(value) {
+    if(!Number.isFinite(value))return;
+    volume=Math.min(1,Math.max(0,value));
+    adjust();
+    notify();
+  }
+  function setDucked(value) {
+    if(ducked===!!value)return;
+    ducked=!!value;
+    adjust(true);
+    notify();
+  }
+  function addFiles(files) {
+    const first=tracks.length;
+    let existing;
+    for(const file of files) {
+      if(!file.size||!(/^audio\//.test(file.type)||/\.(mp3|m4a|wav|ogg|aac|flac|opus|webm)$/i.test(file.name)))continue;
+      const key=[file.name,file.size,file.lastModified].join('/');
+      const duplicate=tracks.findIndex(s=>s.key===key);
+      if(duplicate>=0){existing??=duplicate;continue;}
+      tracks.push({id:'local-'+(++localId),key,title:file.name.replace(/\.[^.]+$/,'')||file.name,
+        artist:t('本机音乐','Local music'),genre:t('本地','Local'),src:URL.createObjectURL(file),duration:0});
+    }
+    if(tracks.length>first)return select(first);
+    if(existing!==undefined)return select(existing);
+    alert=t('请选择有效的音频文件。','Choose an audio file.');
+    notify();
+  }
+  function remove(n) {
+    const song=tracks[n];
+    if(!song?.key)return;
+    const wasCurrent=index===n;
+    if(wasCurrent){stop();loaded=null;audio.removeAttribute('src');audio.load();}
+    tracks.splice(n,1);
+    URL.revokeObjectURL(song.src);
+    if(n<index)index--;
+    if(index>=tracks.length)index=0;
+    alert='';
+    notify();
+  }
+  function reset() {
+    stop();
+    index=0;paused=false;ducked=false;loaded=null;alert='';
+    audio.removeAttribute('src');audio.load();
+    adjust();
+    notify();
+  }
+  const events={
+    ended:()=>{if(playing&&!paused)select(index+1);},
+    loadedmetadata:()=>{
+      if(!loaded)return;
+      if(Number.isFinite(audio.duration)&&audio.duration>0)loaded.duration=audio.duration;
+      if(buffered>0){audio.currentTime=Math.min(loaded.duration,buffered);buffered=0;}
+      notify();
+    },
+    error:()=>{if(!disposed&&loaded&&audio.error)fail();},
+    timeupdate:notify,
+    playing:notify,
+  };
+  for(const [type,fn] of Object.entries(events))audio.addEventListener(type,fn);
+  function dispose() {
+    disposed=true;
+    clearInterval(fade);
+    for(const [type,fn] of Object.entries(events))audio.removeEventListener(type,fn);
+    stop();
+    audio.removeAttribute('src');audio.load();
+    for(const song of tracks)if(song.key)URL.revokeObjectURL(song.src);
+  }
+  return {tracks,stats,toggle,select,seek,setVolume,setPaused,setDucked,addFiles,remove,reset,dispose};
+}

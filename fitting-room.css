@@ -1,0 +1,83 @@
+#studio-start,#studio-pause{
+  border:1px solid #c2d7d463;color:#f4f4e8;background:#123039ba;border-radius:4px;
+  font-size:13px;font-weight:560;white-space:nowrap;padding:11px 16px;
+}
+#studio-start:hover,#studio-pause:hover{background:#315358;border-color:#bbe3d8}
+#studio-pause{display:block;margin:14px auto 4px}
+#studio-pause kbd{margin-left:8px}
+#studio-pause:disabled{display:none}
+#studio-start svg {width:16px;height:16px;vertical-align:middle;margin:-3px 7px 0 0;fill:none;stroke:#f7c180;stroke-width:1.7;stroke-linejoin:round}
+#fitting-room::backdrop{background:none}
+#fitting-room{
+  --linen:#f2ecdf;--brass:#f6bb72;--soft:#a4b7b8;--line:#dff5f321;
+  border:none;max-width:none;max-height:none;width:100%;height:100%;background:transparent;
+  margin:0;padding:0;overflow:hidden;color:var(--linen);outline:0;
+}
+#fitting-room[open]{display:grid;grid-template-columns:minmax(0,1fr) clamp(385px,34vw,525px)}
+body:has(#fitting-room[open])>:not(#fitting-room,#world,#error-screen){visibility:hidden!important}
+#fitting-room button{font-size:13px;color:inherit;background:transparent;border:1px solid var(--line);padding:9px 12px;border-radius:6px;transition:background .16s,border-color .16s}
+#fitting-room button:hover{background:#37494e}
+#fitting-room button:disabled{cursor:default;opacity:.4}
+#fitting-room button[aria-pressed=true]{background:var(--brass);border-color:var(--brass);color:#15262b;font-weight:620}
+.studio-stage{position:relative;min-width:0;user-select:none;cursor:grab;touch-action:none;box-shadow:inset 0 96px 98px -72px #132328bd,inset 0 -90px 84px -50px #102229a6}
+.studio-stage:active{cursor:grabbing}
+.studio-name{position:absolute;display:flex;gap:14px;align-items:center;top:5%;left:6%;pointer-events:none}
+.studio-name i{display:grid;place-items:center;width:44px;height:44px;font:28px Arial,sans-serif;color:#ffcc8d;border:1px solid #f9d8ae82;border-radius:6px}
+.studio-name h2{font-size:23px;letter-spacing:.07em;margin:6px 0 0;font-weight:600}
+.studio-name small,.studio-panel-top small{display:block;font-size:10px;font-weight:550;letter-spacing:.19em;color:#fed3a5}
+#fitting-room #studio-light{position:absolute;top:5%;right:6%;background:#142e337d;border-color:#f9eee442;font-size:12px}
+#studio-lens{position:absolute;bottom:3.1%;left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center}
+#studio-lens>div{background:#0f2229df;border:1px solid #d4e7df3d;border-radius:9px;display:inline-flex;padding:4px;box-shadow:0 6px 24px #10202420}
+#fitting-room #studio-lens button{border:none;padding:9px clamp(12px,1.5vw,30px)}
+#studio-lens small{display:block;color:#e1ebe7ba;margin-top:11px;letter-spacing:.04em;font-size:11px}
+.studio-panel{background:linear-gradient(148deg,#1f3237,#142427 65%,#101e23);display:flex;flex-direction:column;min-width:0;min-height:0;padding:clamp(18px,4vh,54px) clamp(18px,2.35vw,38px) 6px;box-shadow:-8px 0 40px #0f20231a}
+.studio-panel-top,.studio-step,.studio-swatches>div:first-child,#studio-slots,.studio-submit{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.studio-panel h3 {font-size:clamp(23px,2vw,32px);font-weight:580;line-height:1.15;margin:8px 0 0}
+.studio-panel-top small{color:var(--soft)}
+#fitting-room #studio-random{font-size:12px;color:var(--brass);white-space:nowrap}
+.studio-panel nav{display:flex;margin-top:clamp(18px,3.5vh,40px);gap:3px;padding:4px;background:#0a191f91;border-radius:9px}
+#fitting-room nav button{flex:1;border-color:transparent;color:#b3c4c5}
+#fitting-room nav button[aria-pressed=true]{color:#fff4df;background:#3b5355;border-color:#aec0b529}
+#studio-controls{flex:1;overscroll-behavior:contain;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#74848a63 transparent;padding:20px 4px 10px 0;margin-right:-4px}
+.studio-grid{display:grid;gap:6px;grid-template-columns:repeat(3,1fr)}
+#fitting-room .studio-grid button{padding:9px 3px;font-size:12px;letter-spacing:.01em}
+.studio-step{margin:14px 0 15px;min-height:40px}
+.studio-step span,.studio-swatches span,#studio-slots span{font-size:13px;color:#c3d0cd;font-weight:500;margin-right:auto}
+#fitting-room .studio-step button{border-radius:50%;width:30px;height:30px;line-height:23px;padding:0;font:21px Arial}
+.studio-step b{min-width:108px;text-align:center;font-size:13px;font-weight:530}
+.studio-sculpt{display:grid;grid-template-columns:104px 1fr 36px;align-items:center;gap:10px;margin:22px 0;font-size:13px;color:#d9e6e3}
+.studio-sculpt input{min-width:0;width:100%;accent-color:var(--brass);cursor:ew-resize}
+.studio-sculpt output{font:13px ui-monospace,monospace;text-align:right;color:#fcd19b}
+.studio-swatches{margin:12px 0 16px}
+.studio-swatches label{cursor:pointer;color:var(--soft);position:relative;font:11px ui-monospace,monospace}
+.studio-swatches label:after{content:' ◩';color:var(--brass)}
+.studio-swatches input[type=color]{width:100%;height:100%;opacity:0;position:absolute;right:0;cursor:pointer}
+.studio-palette{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin:10px 3px}
+#fitting-room .studio-palette button{width:clamp(23px,2.07vw,30px);height:clamp(23px,2.07vw,30px);padding:0;border-radius:50%;background:var(--dye);border:1px solid #ffffff22}
+#fitting-room .studio-palette button:hover{outline:1px solid #a5baba;outline-offset:2px}
+#fitting-room .studio-palette button[aria-pressed=true]{outline:2px solid var(--brass);outline-offset:2px}
+#fitting-room #studio-helmet{margin-top:16px}
+#studio-controls p{font-size:12px;color:var(--soft);line-height:1.6}
+.studio-base{padding-top:14px;border-top:1px solid var(--line)}
+#studio-slots{gap:3px;padding-bottom:15px}
+#fitting-room #studio-slots button{display:flex;align-items:center;justify-content:center;padding:0 8px;min-height:27px;font-size:12px}
+#studio-slots i{width:9px;height:9px;display:inline-block;border:1px solid #ffffff4a;border-radius:50%;margin-right:4px}
+#fitting-room #studio-slots .studio-pin{padding:0 4px;color:var(--brass);margin-right:4px;border-color:transparent}
+#fitting-room .studio-submit button{padding:11px 15px}
+#fitting-room #studio-apply{flex:1;background:var(--brass);border-color:transparent;color:#172b2d;font-weight:680}
+#fitting-room #studio-reset{border-color:transparent;color:#bbcbc9}
+#studio-message{font-size:11px;height:21px;line-height:21px;color:#f1c58b;text-align:right}
+@media(max-width:1000px){.start-actions{flex-wrap:wrap}#studio-start{padding:10px 12px}}
+@media(max-width:775px){
+  #fitting-room[open]{grid-template-columns:1fr;grid-template-rows:45% minmax(0,1fr)}
+  .studio-name{top:12px;left:15px;gap:7px}.studio-name h2{font-size:15px}.studio-name small{display:none}.studio-name i{font-size:18px;width:28px;height:28px}
+  .studio-panel {padding:10px 18px 3px}
+  .studio-panel-top small,#studio-lens small,#studio-message{display:none}
+  .studio-panel h3{font-size:19px;margin:0}
+  #fitting-room .studio-panel nav{margin-top:9px}
+  #fitting-room nav button,#fitting-room #studio-lens button{padding:6px 15px;font-size:11px}
+  #studio-controls{padding-top:9px}
+  .studio-base{padding-top:7px}#studio-slots{padding-bottom:6px}
+  #fitting-room .studio-submit button{font-size:12px;padding:9px 14px}
+}
+@media(max-height:720px){.studio-panel-top small{display:none}.studio-panel nav{margin-top:12px}#studio-controls{padding-top:12px}.studio-base{padding-top:8px}#studio-slots{padding-bottom:8px}}

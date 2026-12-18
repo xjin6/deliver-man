@@ -35,6 +35,109 @@
 @media(max-width:760px) and (max-height:740px){.phone-dock{left:17px;right:auto;top:268px;bottom:auto;width:111px}.task-switch{left:17px;right:auto;top:328px;bottom:auto!important}}
 
 /* The street stays in view above the conversation controls. */
+.fall-screen { position:absolute; inset:auto auto 5% 50%; transform:translateX(-50%); z-index:14; width:max-content; max-width:94vw; display:flex; align-items:center; gap:22px; padding:14px 17px; background:#142729ed; border-left:3px solid #f1b782; border-radius:3px; box-shadow:0 8px 26px #10272b4a }
+.fall-screen strong,.fall-screen small { display:block }
+.fall-screen strong { font-weight:600; font-size:17px; color:#fff2da }
+.fall-screen small { margin-top:4px; font-size:12px; color:#bfd1ca }
+.fall-screen button { flex-shrink:0; padding:9px 11px; background:#f1c38e; color:#142a30; border:none; font-size:12px; border-radius:3px }
+.fall-screen button:disabled { opacity:.45 }
+#voice-button {display:inline-flex;align-items:center;justify-content:center}
+#voice-button svg {width:16px;height:16px;stroke-width:1.9}
+#voice-button[aria-pressed=true] svg{color:#a7e4d3}
+#voice-button[aria-pressed=false] svg{opacity:.58}
+#stability-button{min-width:194px;display:flex;gap:20px;align-items:center;justify-content:space-between;padding:10px 12px;margin:17px auto;border:1px solid #a8bbb24a;background:#17262ec4;border-radius:6px;color:#d9e2de;font-size:12px}
+#stability-button b{font-weight:500;color:#ccbbac}
+#stability-button::before{content:'◎';font-size:14px;line-height:1;color:#c1d6c9}
+#stability-button strong{font-weight:500;margin-right:auto}
+#stability-button[aria-pressed=true] b{color:#91e6ce}
+#on-air {position:absolute;top:74px;right:36px;display:flex;align-items:center;gap:8px;z-index:7;max-width:min(36vw,245px);color:#edf4ec;background:#112c32da;backdrop-filter:blur(9px);border:1px solid #d7e4dc26;border-radius:20px;padding:4px 9px 4px 10px}
+#on-air strong {font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#on-air span {font-size:13px;color:#9fe4c9}
+body.in-conversation #on-air,body.has-phone #on-air,body.in-fight #on-air,body:has(#pause-screen:not([hidden])) #on-air {display:none}
+@media(max-width:1100px) {#on-air{top:63px;right:24px}.top-actions{gap:5px}.top-actions button{padding-inline:7px}.world-meta{margin-right:11px}}
+@media(max-width:950px) {#voice-button span,.world-meta #district,.world-meta .weather-dot{display:none}#on-air{top:62px}}
+@media(max-width:760px),(max-height:650px) {#on-air{display:none}#voice-button{padding:0 6px}#voice-button svg{width:13px}}
+@media(max-width:490px){.topbar .top-actions{gap:3px}.topbar .brand small,.topbar .brand-mark,.topbar .world-meta,.topbar #audio-button span{display:none}.topbar .brand{font-size:11px;letter-spacing:0;gap:3px}.topbar .brand-divider{margin-inline:2px}}
+#street-meters,#damage-pulse{pointer-events:none;position:absolute;inset:0;overflow:hidden;z-index:3}
+#damage-pulse{opacity:0;background:radial-gradient(ellipse at 28% 50%,transparent 46%,#ae2e22b5 100%)}
+#damage-pulse.from-left{transform:scaleX(-1)}
+#street-bout-hud,#fight-hint{pointer-events:none;position:absolute;z-index:6;left:50%;transform:translateX(-50%);border-radius:5px;background:#102228eb;box-shadow:0 5px 18px #07121b39;color:#fdf0dc;font-size:12px;white-space:nowrap}
+#street-bout-hud{top:5%;padding:12px 17px;min-width:238px;border-top:2px solid #ff975b}
+#street-bout-hud>div{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#street-bout-hud strong{font-size:16px}#fight-count{color:#ffb785}#street-bout-hud small{display:block;font-size:10px;opacity:.84;margin-top:5px}
+#vital-meter{flex:1;background:#eee2d636;height:6px}#fight-health,.rival-meter i{display:block;width:100%;height:100%;background:#f7ae67;transform-origin:left;transition:transform .1s}
+#street-bout-hud.defending #fight-health{background:#83dfcc}#fight-vital{font:600 13px ui-monospace,monospace}
+.rival-meter{position:absolute;width:52px;height:5px;background:#192428cc;box-shadow:0 0 0 1px #0006;transform:translateX(-50%)}
+.rival-meter.selected:after{content:'';position:absolute;top:-11px;left:21px;border-inline:5px solid transparent;border-top:6px solid #ffc171}
+.rival-meter i{background:#f57b50}.rival-meter.swing i{background:#fff2b6;box-shadow:0 0 8px #fff0bd}
+#fight-hint{padding:5px 10px;bottom:119px;font-size:11px}
+#context-actions .take-vehicle{display:flex;align-items:center;gap:9px;pointer-events:auto;border:1px solid #f6c18d73;border-radius:5px;background:#102328ed;box-shadow:0 3px 12px #15242b40;padding:8px 12px;height:42px;font-size:12px;white-space:nowrap}
+#context-actions .take-vehicle kbd{display:grid;place-items:center;height:23px;min-width:23px;background:#ffbd76;color:#1c2930;border:none;font:600 12px ui-monospace,monospace}
+#context-actions .take-vehicle:hover{background:#254048}
+.in-car :is(#cruise-button,#door-button,#recover-button,#talk-prompt,#interaction),.in-fight :is(#cruise-button,#door-button,#talk-prompt,#interaction,.toast,#recover-button){display:none!important}
+.in-fight :is(.mission-panel,.world-meta,.controls-help,.cash-panel,.task-switch,.phone-dock){visibility:hidden}
+.in-fight:not(.in-car) .speedometer:has(#mount-label){opacity:.8}
+body.in-fight.on-foot:not(.in-car) :is(.speedometer,.mini-map-shell){display:none}
+#street-bout-hud {top:28px}
+@media(max-width:1130px){#street-bout-hud{top:80px}}
+body:has(#pause-screen:not([hidden])) :is(#street-meters,#fight-hint,#street-bout-hud){display:none}
+@media(max-width:900px){#fight-hint{bottom:155px}#street-bout-hud{top:80px}#context-actions .take-vehicle{height:37px;padding:4px 6px;font-size:10px;gap:4px}}
+@media(max-width:760px){#fight-hint{display:none}}
+#threshold {position:absolute;inset:0;background:#0d1b20;z-index:21;pointer-events:none;opacity:0}
+#view-button,#door-button,#room-strip {position:absolute;z-index:9;display:flex;align-items:center;gap:12px;color:#fef8ea;background:#11242aeb;border:1px solid #dfebe537;box-shadow:0 5px 30px #13212936;font-size:13px;border-radius:4px}
+#view-button {left:35px;bottom:42px;background:transparent;border:0;box-shadow:none;font-size:11px;text-shadow:0 1px 3px #070d0f;gap:6px;padding:0}
+#view-button[aria-pressed=true] {color:#ffcb87}
+#door-button {padding:11px 16px;left:50%;bottom:34px;transform:translateX(-50%);text-align:left;white-space:nowrap;border-color:#edbf8066}
+#door-button kbd {font-size:15px;background:#f5bb70;color:#182427;border:0;width:28px;height:28px}
+#door-button small {color:#cfdbdc;margin-left:10px;font-size:12px}
+#door-button small:empty {display:none}
+#door-button:hover,#room-strip button:hover{background:#254046}
+#room-strip {left:32px;top:90px;padding:11px 16px}
+#room-floor {font-size:20px;letter-spacing:1px;color:#f4be78;font-variant-numeric:tabular-nums}
+#room-strip b,#room-strip span {display:block}
+#room-strip span {font-size:11px;line-height:1.5;color:#c0d1ce;margin-top:3px}
+#room-strip button {padding:7px 8px;border:1px solid #c0d1ce45;background:transparent;font-size:12px;border-radius:3px}
+.inside :is(.mini-map-shell,.cash-panel,.speedometer,.controls-help,.world-status,.task-switch,.mission-panel,.talk-prompt) {display:none!important}
+body.inside .phone-dock {left:32px;top:auto;bottom:84px}
+body.inside #view-button {bottom:39px}
+body.has-phone :is(#door-button,#view-button,#room-strip),body.in-conversation #view-button,body:has(#pause-screen:not([hidden])) :is(#door-button,#view-button,#room-strip){display:none!important}
+@media(max-width:760px) {
+ #room-strip{left:12px;top:70px;max-width:94vw;padding:8px;gap:7px}
+ #door-button{bottom:16px;max-width:84vw;font-size:12px;padding:7px}
+ #door-name{display:none} #view-button,body.inside #view-button{bottom:12px;left:12px}
+ body.inside .phone-dock {left:12px;right:auto;top:166px;bottom:auto}
+}
+.fall-screen kbd { color:inherit; border-color:#233e4355 }
+.top-actions #view-button {position:static;align-items:center;background:#18303a7a;backdrop-filter:blur(8px);border:1px solid #d1dfd634;padding:0 9px}
+.top-actions #view-button[aria-pressed=true] {border-color:#fabe70a1;background:#172c30d4}
+#context-actions {position:absolute;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:center;left:50%;transform:translateX(-50%);bottom:62px;max-width:calc(100% - 446px);width:max-content;z-index:7}
+#context-actions #door-button,#context-actions .interaction {position:static;margin:0;transform:none;pointer-events:auto}
+#context-actions :is(.interaction button,#door-button){background:#0c242be6;box-shadow:0 3px 14px #0d1a2529;border-radius:5px;padding:8px 11px;gap:9px;height:42px;font-weight:500;font-size:12px}
+#context-actions :is(.interaction button,#door-button):hover{background:#264145;border-color:#f8cb8c}
+#context-actions #door-button kbd{height:23px;min-width:23px;width:auto;display:grid;place-items:center;font-size:12px}
+#context-actions .interaction button kbd{height:23px;min-width:23px}
+#context-actions:has(#interaction:not([hidden])) :is(#door-name,#interaction-place,#talk-label){display:none}
+.inside #context-actions {bottom:29px}
+body.visor:not(.inside) #context-actions {top:47%;bottom:auto;right:auto;left:34px;flex-direction:column;align-items:flex-start;transform:none;max-width:246px}
+body.visor:not(.inside) #context-actions small {display:none}
+.visor .cash-panel small,.visor .cash-panel #bag,.visor .cash-panel>span:first-child,.visor .controls-help,.visor .mission-panel .mission-note{display:none}
+body.visor:not(.inside) .phone-dock {top:159px}
+body.visor:not(.inside) .task-switch {top:218px!important}
+.phone-landmark-list:has(.indoor-link) {max-height:95px;overflow:auto;overscroll-behavior:contain}
+.phone-landmark-list .indoor-link::before {content:'⌂';padding-right:.35em}
+@media(max-width:900px){
+ #context-actions {max-width:calc(100vw - 322px);bottom:92px}
+ #context-actions small{display:none}
+ .top-actions #view-button {padding:0 5px;font-size:10px}
+}
+@media(max-width:760px) {
+ .top-actions #view-button kbd{display:none}
+ body #context-actions,body.visor:not(.inside) #context-actions {align-items:center;justify-content:center;flex-direction:row;width:94%;max-width:94%;transform:translateX(-50%);top:auto;bottom:138px;left:50%}
+ body.inside #context-actions{bottom:145px}
+ #context-actions :is(.interaction button,#door-button){padding:4px 6px;gap:4px;height:37px;font-size:10px}
+ #context-actions .interaction span{font-size:11px}
+}
+@media(max-width:500px){.fall-screen{gap:9px;padding:10px 12px}.fall-screen strong{font-size:14px}.fall-screen small{font-size:10px}}
 .talk-prompt button { border-color:#a6d9cd94; background:#163c3be8; }
 .talk-prompt kbd { background:#b8d7c8; }
 #interaction:not([hidden]) + .talk-prompt { margin-bottom:55px; }

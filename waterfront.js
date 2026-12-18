@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stone } from './streetscape/surfaces.js';
 
 /** East Bay occupies x > 188; its sea wall keeps the playable city out of the water. */
 export function createWaterfront(scene) {
@@ -12,7 +13,7 @@ export function createWaterfront(scene) {
   ];
   const material = (color, properties = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.76, ...properties });
   const m = {
-    paving: material('#d4c7ad'), border: material('#e3d7bf'), joint: material('#b6ab94'),
+    paving: stone('slab'), border: stone('paver'), joint: material('#b6ab94'),
     wood: material('#9c7756'), woodLight: material('#b79168'), darkWood: material('#715b48'),
     steel: material('#4a666c', { metalness: 0.6, roughness: 0.34 }),
     silver: material('#afbbc0', { metalness: 0.75, roughness: 0.27 }),
