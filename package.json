@@ -1,6 +1,6 @@
 {
   "name": "deliver-man",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A third-person food delivery game set in the streets of Beijing, Shanghai, Guangzhou and Qinghe.",
   "private": true,
   "type": "module",

@@ -73,7 +73,7 @@ function entranceInscription(controls) {
   if (!ctx) return null;
   ctx.fillStyle='#594d37';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.font='600 61px "Songti SC","SimSun",serif';
-  ctx.fillText('SHAMIAN CHURCH',c.width/2,c.height/2,c.width*.94);
+  ctx.fillText('沙　面　堂',c.width/2,c.height/2);
   const texture=new THREE.CanvasTexture(c);
   texture.colorSpace=THREE.SRGBColorSpace;
   const a=controls[3], b=controls[4], dx=b[0]-a[0], dz=b[1]-a[1];
@@ -82,7 +82,7 @@ function entranceInscription(controls) {
     new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false}));
   sign.position.set((a[0]+b[0])/2-dz/length*offset,7.46,(a[1]+b[1])/2+dx/length*offset);
   sign.rotation.y=-Math.atan2(dz,dx);
-  sign.name='Shamian Church porch inscription';
+  sign.name='沙面堂门廊铭牌';
   return sign;
 }
 
@@ -94,7 +94,7 @@ export function createShamianLandmark(footprint) {
   const group = batchForGame(model);
   const inscription = entranceInscription(fit.target);
   if (inscription) group.add(inscription);
-  group.name = 'Shamian Christ Church';
+  group.name = '基督教沙面会堂';
   group.position.set(fit.centre[0],0,fit.centre[1]);
   group.userData = {
     osmId:sourceId, name:group.name, estimatedTowerHeight:parameters.parameters.towerTopM,

@@ -29,6 +29,18 @@ test('refined portraits preserve joint weights, texture bounds and independent f
   }
 });
 
+test('a speaking actor closes their lips on a recorded pause without stopping their idle pose',()=>{
+  const actor=createCharacter({role:'guard'});
+  const skin=actor.group.getObjectByName('guard-skin');
+  const lip=key=>skin.morphTargetInfluences[skin.morphTargetDictionary[key]];
+  actor.update(1,{motion:'talk',articulation:{open:.85,round:.5,stress:.6}});
+  assert.ok(lip('speech')>.28&&lip('roundedMouth')>.08);
+  actor.update(1.25,{motion:'talk',articulation:{open:0,round:0,stress:0}});
+  assert.equal(lip('speech'),0);
+  assert.equal(lip('roundedMouth'),0);
+  actor.dispose();
+});
+
 test('dialogue separates vowel shapes, blinks and complete lip closures', () => {
   const actor=createCharacter({role:'clerk'});
   const skin=actor.group.getObjectByName('clerk-skin');

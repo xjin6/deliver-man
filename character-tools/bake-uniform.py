@@ -9,12 +9,12 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 OUT = Path(__file__).resolve().parents[1] / 'character-assets'
 WIDTH, HEIGHT = 512, 896
 font_dir = Path(os.environ.get('QINGHE_FONT_DIR', '/System/Library/Fonts/Supplemental'))
-display_face = str(font_dir / 'Arial Narrow Bold.ttf')
+chinese = os.environ.get('QINGHE_CHINESE_FONT', '/System/Library/Fonts/STHeiti Medium.ttc')
 small = ImageFont.truetype(str(font_dir/'Arial Narrow Bold.ttf'), 15)
 micro = ImageFont.truetype(str(font_dir/'Arial Narrow.ttf'), 11)
 bold = ImageFont.truetype(str(font_dir/'Arial Bold.ttf'), 32)
-brand = ImageFont.truetype(display_face, 45)
-module = ImageFont.truetype(display_face, 23)
+brand = ImageFont.truetype(chinese, 45)
+module = ImageFont.truetype(chinese, 23)
 
 
 def stitch(draw, points, shade, line_width=1, step=6):
@@ -68,7 +68,7 @@ def outfit(role, main, yoke, teal, brand_name):
                 p.line((307,336,417,329),fill=seam,width=10);p.line((307,332,417,325),fill='#93b2a1',width=2)
                 p.rounded_rectangle((315,335,327,362),2,fill=teal,outline=light,width=1)
             else:
-                p.text((256,203),brand_name+' EXPRESS',fill='#e2e8cc',font=brand,anchor='mm')
+                p.text((256,203),brand_name+'速送',fill='#e2e8cc',font=brand,anchor='mm')
                 p.text((256,250),'Q I N G H E   /   C O U R I E R' if role=='courier' else 'X I N G S U   /   E X P R E S S',fill='#b8d0b9',font=small,anchor='mm')
                 # Vented storm flap, side gussets, rear reflective chevrons.
                 for x in (60,423):
@@ -96,8 +96,8 @@ def outfit(role, main, yoke, teal, brand_name):
     Image.fromarray(np.uint8(im)).save(OUT/(role+'-under.webp'),quality=90,method=5)
 
 
-outfit('courier',(41,106,94),(35,69,67),(80,144,122),'QINGHE')
-outfit('rival',(157,78,43),(83,58,46),(184,104,57),'XINGSU')
+outfit('courier',(41,106,94),(35,69,67),(80,144,122),'青禾')
+outfit('rival',(157,78,43),(83,58,46),(184,104,57),'星速')
 
 
 def uniform_coordinates(part, size):
@@ -152,16 +152,16 @@ def gate_uniform():
     # A real name strip projects only onto the front right chest, not the back.
     card=Image.new('RGB',(310,82),'#283a42');d=ImageDraw.Draw(card)
     d.rectangle((3,3,306,78),outline='#a0a897',width=3)
-    facefont=ImageFont.truetype(display_face,39)
-    d.text((154,33),'GATE STAFF',font=facefont,fill='#ece2c0',anchor='mm')
+    facefont=ImageFont.truetype(chinese,39)
+    d.text((154,33),'社区门岗',font=facefont,fill='#ece2c0',anchor='mm')
     d.text((154,64),'C O M M U N I T Y    /   0 3 1',font=micro,fill='#c5c6ae',anchor='mm')
     def label(mask,u,v,card):
         mask=mask&(u>=0)&(u<1)&(v>=0)&(v<1)
         body[mask]=np.array(card)[(v[mask]*card.height).astype(int),(u[mask]*card.width).astype(int)]
     label(front,.5-(x-.10)/.093,.5-(y-1.287)/.028,card)
     card=Image.new('RGB',(450,120),'#304755');d=ImageDraw.Draw(card)
-    d.text((225,48),'NEIGHBORHOOD',font=brand,fill='#d1d6c3',anchor='mm')
-    d.text((225,94),'N E I G H B O R H O O D     S E R V I C E',font=small,fill='#bfc9be',anchor='mm')
+    d.text((225,48),'街 坊 服 务',font=brand,fill='#d1d6c3',anchor='mm')
+    d.text((225,94),'N E I G H B O U R H O O D     S E R V I C E',font=small,fill='#bfc9be',anchor='mm')
     label(rear,.5+x/.237,.5-(y-1.30)/.06,card)
     old[upper]=body[upper]
     Image.fromarray(np.uint8(np.clip(old,0,255))).save(OUT/'gate-uniform.webp',quality=91,method=5)

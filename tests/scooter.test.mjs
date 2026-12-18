@@ -20,6 +20,20 @@ function simulate(speed = 0, hz = 60) {
   return { ...bike, advance, state };
 }
 
+test('rider weight loads the wheel springs and changes response independently of orders',()=>{
+  assert.equal(scooterMass(0,70),158);
+  assert.equal(scooterMass(0,80)-scooterMass(0,55),25);
+  const heavy=createScooterPhysics(),light=createScooterPhysics();
+  for(let i=0;i<100;i++) {
+    heavy.step(1/60,{riderKg:115});light.step(1/60,{riderKg:50});
+  }
+  assert.ok(heavy.pose.rearTravel>light.pose.rearTravel+.015);
+  assert.ok(heavy.pose.frontTravel>light.pose.frontTravel+.01);
+  const launch=riderKg=>simulate().advance(60,{riderKg,desiredSpeed:16}).speed;
+  assert.ok(launch(110)<launch(55));
+  assert.equal(launch(NaN),launch(70));
+});
+
 test('motor torque, drag, rain and loaded mass change acceleration and stopping distance', () => {
   const accelerate = (load) => simulate().advance(60, { desiredSpeed: 23, load }).speed;
   assert.ok(scooterMass(2) > scooterMass(0));

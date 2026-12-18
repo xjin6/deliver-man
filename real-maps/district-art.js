@@ -212,7 +212,7 @@ function churchCollider(authored, feature, material, register) {
   body.roof.dispose();
   const boundary = new THREE.Group();
   boundary.userData.entityId = feature.id;
-  boundary.name = 'Building ' + feature.id;
+  boundary.name = '楼体 ' + feature.id;
   boundary.add(new THREE.Mesh(body.solid, material));
   // The mapped outline includes a roofed projection. The authored model has
   // an open arch in each of its three outer walls. Use those real surfaces for
@@ -334,13 +334,11 @@ function placeSign(root, text, sub, color, x, y, z, yaw, w, h) {
   c.fillStyle = '#ffedd2';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = '650 72px system-ui, sans-serif';
-  const titleSize = Math.min(72, Math.floor(72 * 714 / Math.max(1, c.measureText(text).width)));
-  c.font = '650 ' + titleSize + 'px system-ui, sans-serif';
+  c.font = '650 72px "PingFang SC","Microsoft YaHei",sans-serif';
   c.fillText(text, 384, sub ? 77 : 99, 714);
   if (sub) {
     c.fillStyle = '#ead8b9';
-    c.font = '500 26px system-ui, sans-serif';
+    c.font = '500 26px "PingFang SC",sans-serif';
     c.fillText(sub, 384, 145, 700);
   }
   const texture = new THREE.CanvasTexture(canvas);
@@ -760,7 +758,7 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
     const body = makeBody(poly, data.id),
       mesh = new THREE.Mesh(body.solid, collisionMaterial);
     mesh.userData.entityId = poly.feature.id;
-    mesh.name = 'Building ' + poly.feature.id;
+    mesh.name = '楼体 ' + poly.feature.id;
     buildingFootprints.push(poly);
     collisionTargets.push(mesh);
     bodyParts[i % 3].push(body.wall);
@@ -784,7 +782,7 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
       mesh = new THREE.Mesh(merged, material);
     mesh.name = name;
     mesh.receiveShadow = true;
-    mesh.castShadow = name.includes('Building');
+    mesh.castShadow = name.includes('建筑');
     root.add(mesh);
     for (const g of parts) g.dispose();
     return mesh;
@@ -808,8 +806,8 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
   }
   const groundTargets = [
     parks,
-    combine(pavers, surfaces.paving, 'Sidewalk paving'),
-    combine(roads, surfaces.road, 'Asphalt road'),
+    combine(pavers, surfaces.paving, '路面铺装'),
+    combine(roads, surfaces.road, '沥青车道'),
   ].filter(Boolean);
   for (const [i, place] of locations.entries()) {
     const a = place.roadPoint,
@@ -825,7 +823,7 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
       );
     if (cc) {
       const m = new THREE.Mesh(cc, surfaces.paving);
-      m.name = 'Handoff path';
+      m.name = '模拟交接步道';
       m.receiveShadow = true;
       root.add(m);
       groundTargets.push(m);
@@ -908,8 +906,8 @@ export function createDistrictArt(root, data, polygons, locations, network, inde
       batches.push('box','#9d9d84',x+sign*.61*n.z,.084,z-sign*.61*n.x,.124,.106,1.16,yaw);
     }
   }
-  bodyParts.forEach((g, i) => combine(g, surfaces.walls[i], 'Building facade'));
-  combine(tops, surfaces.roof, 'Building roof');
+  bodyParts.forEach((g, i) => combine(g, surfaces.walls[i], '建筑立面'));
+  combine(tops, surfaces.roof, '建筑屋面');
   batches.finish();
   return {
     street,

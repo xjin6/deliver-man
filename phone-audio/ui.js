@@ -1,5 +1,10 @@
 import covers from './covers.json' with { type:'json' };
 import { createMusicPlayer } from './player.js';
+import { artworkURL } from './audius.js';
+import { mountCatalog } from './catalog.js';
+import { airwaves } from '../story/airwaves.js';
+const radioCover='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+  airwaves.replace('0 0 410 135','224 0 135 135').replace('width="100%" height="100%"','width="512" height="512"'));
 
 const shapes = {
   home:'<path d="M3 10 12 3l9 7v10H3zM9 20v-7h6v7"/>',
@@ -14,6 +19,10 @@ const shapes = {
   play:'<path fill="currentColor" d="m7 4 12 8-12 8z"/>',
   pause:'<path fill="currentColor" d="M6 4h4v16H6zM15 4h4v16h-4z"/>',
   import:'<path d="M4 15v5h16v-5M8 8l4-4 4 4m-4-4v11"/>',
+  search:'<circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  check:'<path d="m4 13 5 5L20 6"/>',
+  back:'<path d="m15 5-7 7 7 7"/>',
   volume:'<path d="M3 9h4l5-5v16l-5-5H3zM16 8q3.5 4 0 8m2.7-11q6 7 0 14"/>',
   time:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   arrow:'<path d="m9 6 6 6-6 6"/>',
@@ -58,15 +67,19 @@ export function createPhoneApps({overlay,english,navigate}) {
     '<section class="os-page os-music" hidden aria-label="'+music+'">'+top(music)+
       '<div class="music-scroll">'+
         '<div class="music-cover"><img alt=""><span class="music-chip">TIDE&nbsp;&nbsp; / &nbsp;&nbsp;01</span></div>'+
-        '<div class="music-info"><h2></h2><p></p></div>'+
+        '<div class="music-info"><h2></h2><p></p>'+
+          '<div class="music-credit" hidden><span></span><a target="_blank" rel="noopener noreferrer">Audius ↗</a>'+
+          '<a target="_blank" rel="noopener noreferrer" href="https://openaudiofoundation.org/open-music-license.pdf" title="Open Music License">OML</a></div>'+
+        '</div>'+
         '<input type="range" class="music-seek" min="0" max="100" value="0" step=".1" aria-label="'+t('歌曲进度','Playback position')+'">'+
         '<div class="music-times"><time>0:00</time><time>0:00</time></div>'+
         '<div class="music-controls">'+glyph('previous',t('上一首','Previous track'))+glyph('play',t('播放','Play'))+glyph('next',t('下一首','Next track'))+'</div>'+
         '<label class="music-level">'+icon('volume')+'<input type="range" class="music-volume" min="0" max="100" step="1" value="42" aria-label="'+t('音乐音量','Music volume')+'"><span></span></label>'+
+        '<p class="music-error" role="status" hidden></p>'+
         '<div class="music-library"><div class="music-section"><strong>'+t('随行歌单','Ride playlist')+'<span></span></strong>'+
           '<button type="button" data-player="import">'+icon('import')+t('添加本机音乐','Add local audio')+'</button>'+
           '<input class="music-files" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.webm" hidden></div>'+
-          '<p class="music-error" role="status" hidden></p><div class="music-queue"></div>'+
+          '<div class="music-queue"></div>'+
           '<p class="music-tip">'+t('收起手机也能听。本机音乐仅在本次打开的游戏中使用。','Music continues on the road. Local audio stays on this device for this session.')+'</p>'+
         '</div>'+
       '</div>'+
@@ -97,8 +110,19 @@ export function createPhoneApps({overlay,english,navigate}) {
   const elapsed=q('.music-times time'), duration=q('.music-times time:last-child');
   const position=q('.music-seek'), volume=q('.music-volume'), alert=q('.music-error');
   const playControls=screen.querySelectorAll('[data-player="play"]');
+  const credit=q('.music-credit');
+  const catalog=mountCatalog({page:q('.os-music'),player,t,icon,format,art});
 
-  function currentCover(song) {return covers[song.id]??covers.home;}
+  function art(image,song,large=false) {
+    const url=artworkURL(song.art,large);
+    let retried=false;
+    image.referrerPolicy='no-referrer';
+    image.onerror=url?()=>{
+      if(retried){image.onerror=null;image.src=covers.home;}
+      else {retried=true;image.src=artworkURL(song.art,large,true);}
+    }:null;
+    image.src=song.id.startsWith('radio-')?radioCover:url??covers[song.id]??covers.home;
+  }
   function renderQueue(){
     queue.replaceChildren();
     for(const [i,song] of player.tracks.entries()){
@@ -107,11 +131,11 @@ export function createPhoneApps({overlay,english,navigate}) {
       track.type='button';
       track.dataset.track=i;
       track.innerHTML='<img alt=""><span><b></b><small></small></span><time></time>';
-      track.querySelector('img').src=currentCover(song);
+      art(track.querySelector('img'),song);
       write(track.querySelector('b'),song.title);
-      write(track.querySelector('small'),song.artist);
+      write(track.querySelector('small'),song.artist+(song.provider?' · '+song.provider:''));
       row.append(track);
-      if(song.key){
+      if(song.key||song.audiusId){
         const remove=document.createElement('button');
         remove.type='button';
         remove.dataset.remove=i;
@@ -134,13 +158,19 @@ export function createPhoneApps({overlay,english,navigate}) {
     const song=player.tracks[s.track];
     if(s.tracks!==renderedCount)renderQueue();
     if (lastArt!==song.id) {
-      cover.src=quick.src=currentCover(song);
+      art(cover,song,true);
+      art(quick,song);
       write(nowTitle,s.title);
       write(nowCredit,s.artist+'  ·  '+song.genre);
-      write(chip,(song.key?'LOCAL':'TIDE')+'   /   '+String(s.track+1).padStart(2,'0'));
+      credit.hidden=!song.audiusId;
+      if(song.audiusId) {
+        write(credit.querySelector('span'),'© '+song.copyright);
+        credit.querySelector('a').href=song.page;
+      }
+      write(chip,(song.audiusId?'AUDIUS':song.key?'LOCAL':'TIDE')+'   /   '+String(s.track+1).padStart(2,'0'));
       write(q('.os-quick-music b'),s.title);
       write(q('.os-quick-music small'),music+'   ·   '+s.artist);
-      screen.dataset.album=song.key?'home':song.id;
+      screen.dataset.album=song.audiusId?'audius':song.key?'home':song.id;
       lastArt=song.id;
     }
     if(lastPlaying!==s.playing){
@@ -159,13 +189,15 @@ export function createPhoneApps({overlay,english,navigate}) {
       }
       flagged=s.duration;
       queuedTitle=song.id;
+      catalog.sync();
     }
     write(elapsed,format(s.elapsed));write(duration,format(s.duration));
     slider(position,s.elapsed,s.duration);
     slider(volume,Math.round(s.volume*100),100);
     write(q('.music-level span'),Math.round(s.volume*100)+'%');
-    alert.hidden=!s.alert;
-    write(alert,s.alert);
+    alert.hidden=!s.alert&&!s.loading;
+    alert.classList.toggle('music-loading',s.loading);
+    write(alert,s.loading?t('正在缓冲 Audius…','Buffering Audius…'):s.alert);
   }
   function choose(next) {
     const previous=app;
@@ -238,6 +270,7 @@ export function createPhoneApps({overlay,english,navigate}) {
   position.addEventListener('input',()=>player.seek(Number(position.value)));
   volume.addEventListener('input',()=>player.setVolume(Number(volume.value)/100));
   function reset(next='home') {
+    catalog.close();
     player.reset();
     choose(next==='home'?'home':'dispatch');
     if (next!=='home')navigate(next);
@@ -245,6 +278,6 @@ export function createPhoneApps({overlay,english,navigate}) {
   choose('home');
   renderPlayer(player.stats());
   return {choose,setData,focus,reset,setDucked:player.setDucked,setPaused:player.setPaused,
-    musicToggle:player.toggle, musicNext:()=>player.select(player.stats().track+1),
-    stats:()=>({app,...player.stats()}),dispose:player.dispose,get app(){return app;}};
+    musicToggle:player.toggle, musicNext:()=>player.select(player.stats().track+1),broadcast:player.broadcast,
+    stats:()=>({app,...player.stats()}),dispose(){catalog.close();player.dispose();},get app(){return app;}};
 }

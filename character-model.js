@@ -2,15 +2,19 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import library from './character-geometry.json' with { type: 'json' };
 import { courierVestGeometry, courierGloves } from './character-workwear.js';
+import { drapeUniform } from './wardrobe/drape.js';
 import { uniformWaist } from './character-uniform-details.js';
 import { createLocomotion } from './character-motion/locomotion.js';
+import { fitProportions } from './character-motion/proportions.js';
 import { facialPerformance } from './character-motion/expression.js';
 import { createFightMotion } from './character-motion/fight.js';
 import { createSecondaryMotion } from './physics/secondary-motion.js';
 import { portraitSurface, streetwear } from './character-surface.js';
 import { civilianPalette } from './character-persona.js';
 import { createWardrobe } from './wardrobe/index.js';
-import { fitPortrait } from './portraits/index.js';
+import { fitPortrait,fitLocalPart } from './portraits/index.js';
+import { fitResidentPart } from './portraits/resident.js';
+import { hasPersonalFace } from './portraits/local.js';
 import { helmets,sculptKeys } from './cast.js';
 
 // Positions in the embedded model library are expressed in tenths of a millimetre.
@@ -37,6 +41,22 @@ function characterGeometry(shape, part) {
   geometry.setAttribute('uv', new THREE.Uint16BufferAttribute(unpack(data.uv, Uint16Array), 2, true));
   geometry.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(unpack(data.joint, Uint8Array), 4));
   geometry.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(unpack(data.weight, Uint8Array), 4, true));
+  if(part==='shoes'){
+    // Bind the outsole to the foot. Only the padded collar may flex
+    // with the shin, otherwise heel strikes pull the sole apart.
+    const {position,skinIndex,skinWeight}=geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      const side=position.getX(i)>0?'.R':'.L';
+      const cuff=THREE.MathUtils.smoothstep(position.getY(i),.082,.185);
+      let shin=0;
+      const leg=library.bones.indexOf('lowerleg01'+side);
+      for(let j=0;j<4;j++){
+        if(skinIndex.getComponent(i,j)===leg)shin+=skinWeight.getComponent(i,j);
+      }
+      skinIndex.setXYZW(i,library.bones.indexOf('foot'+side),leg,0,0);
+      skinWeight.setXYZW(i,1-cuff*shin,cuff*shin,0,0);
+    }
+  }
   geometry.setIndex(new THREE.Uint16BufferAttribute(unpack(data.index, Uint16Array), 1));
   if (data.morphs) {
     geometry.morphTargetsRelative = true;
@@ -71,7 +91,9 @@ function characterGeometry(shape, part) {
     };
     geometry.morphAttributes.position=[gaze(new THREE.Vector3(0,1,0),'gazeSide'),gaze(new THREE.Vector3(1,0,0),'gazeUp')];
   }
-  const fitted=part==='skin' ? portraitSurface(geometry,library.characters[shape].joints[library.bones.indexOf('head')]) : geometry;
+  const anchors=library.characters[shape].joints;
+  const fitted=part==='skin' ? portraitSurface(geometry,anchors[library.bones.indexOf('head')]) :
+    part==='clothes'?drapeUniform(geometry,shape,anchors,library.bones):geometry;
   geometryCache.set(key, fitted);
   return fitted;
 }
@@ -356,7 +378,8 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
   const group = new THREE.Group();
   group.name = 'character-' + role;
   const rig = new THREE.Group(); group.add(rig);
-  const joints = source.joints.map(point => new THREE.Vector3(...point));
+  const rest = source.joints.map(point => new THREE.Vector3(...point));
+  let joints=rest;
   const bones = library.bones.map((name, i) => {
     const bone = new THREE.Bone();
     bone.name = name;
@@ -368,7 +391,12 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
   bones.forEach((bone, i) => (bones[library.parents[i]] || rig).add(bone));
   rig.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones);
+  const personal=hasPersonalFace(role,profile);
+  // Fit before the wardrobe caches its neck-and-hands cut, so changing
+  // garments never restores the original face underneath a fitted texture.
   function part(name, material, geometry=characterGeometry(shape, name)) {
+    if(personal)geometry=fitLocalPart(geometry,name,profile);
+    else if(profile)geometry=fitResidentPart(geometry,name,shape);
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = role + '-' + name;
     mesh.castShadow = true; mesh.receiveShadow = true;
@@ -395,14 +423,14 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
   const tint = role === 'rider' ? [0xfff6df,0xe3b87c,0xedc4a4][choice%3]
     : role === 'clerk' ? [0xffffff,0xdfd5c3,0xe5eddb][choice%3] : 0xffffff;
   const isCourier=role==='player' || role==='rider';
-  const shellFabric = isCourier ? outfit+'-under' : role==='guard' ? 'gate-uniform' : outfit;
+  const shellFabric = isCourier ? 'express-under' : role==='guard' ? 'gate-uniform' : outfit;
   const clothing=characterGeometry(shape,'clothes');
   const clothes=part('clothes', characterMaterial(palette ? shellFabric+'-cloth' : shellFabric,
     {normal:shape+'-normal',normalStrength:role==='guard'?.38:.65,side:THREE.DoubleSide,color:tint,vertexColors:!!palette}),
     palette && !profile ? streetwear(clothing,shape,palette) : clothing);
   let vest;
   if(isCourier) {
-    vest=part('rain-vest',characterMaterial(outfit+'-shell',{physical:true,side:THREE.DoubleSide,roughness:.93,roughnessMap:'shell-rough',normal:'ripstop',normalStrength:1.12,
+    vest=part('rain-vest',characterMaterial('express-shell',{physical:true,side:THREE.DoubleSide,roughness:.93,roughnessMap:'express-rough',normal:'ripstop',normalStrength:1.12,
       sheen:.31,sheenRoughness:.62,sheenColor:0x96a890}),courierVestGeometry(characterGeometry(shape,'clothes')));
     part('mitts',gloveMaterial,courierGloves(skin.geometry,joints[byName.get('wrist.R')],joints[byName.get('finger3-1.R')]));
   }
@@ -475,6 +503,8 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
   }
 
   const portrait=fitPortrait({profile,role,shape,variant:choice,group,head:bones[byName.get('head')],skin,hair});
+  const body=fitProportions({group,shape,role,profile,rest,bones,byName,parents:library.parents,skeleton});
+  if(body)joints=body.joints;
   // Anatomical offsets are relative to the chosen face, not expression
   // channels. The blink, speech, and impact animator never overwrites them.
   const anatomicalRest=sculptKeys.map(key=>skin.morphTargetInfluences[skin.morphTargetDictionary[key]]);
@@ -559,23 +589,41 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
       const dir=joints[b].clone().sub(joints[a]).normalize();
       return new THREE.Quaternion().setFromUnitVectors(dir,dir.clone().lerp(hand.along,.57).normalize());
     });
+    // Retarget the outstretched thumb in the T-pose to rest against the
+    // side of the index finger. Keep the MCP and IP joints independent so
+    // the base can abduct for a handle or a takeout bag.
+    const [a,b,c]=fingers[0];
+    const thumbAxis=(x,y,z)=>hand.along.clone().multiplyScalar(y).addScaledVector(hand.radial,x)
+      .addScaledVector(hand.along.clone().cross(hand.radial),-side*z).normalize();
+    const align=(i,j,target)=>new THREE.Quaternion().setFromUnitVectors(
+      joints[j].clone().sub(joints[i]).normalize(),target);
+    const base=align(a,b,thumbAxis(.55,.81,.22)),tip=align(b,c,thumbAxis(.21,.95,.25));
+    const thumb=[base,base.clone().invert().multiply(tip),new THREE.Quaternion()];
     return {side, arm, leg:chain('upperleg01'+suffix,'lowerleg01'+suffix,'foot'+suffix),
-      fingers,hand,fromRest:hand.quaternion.clone().invert(),spread};
+      fingers,hand,fromRest:hand.quaternion.clone().invert(),spread,thumb};
   });
   const root=byName.get('root'), waist=byName.get('spine03'), chest=byName.get('spine01');
   const neck=byName.get('neck01'), head=byName.get('head'), jaw=byName.get('jaw');
   const offsets = new THREE.Vector3();
   const shoulderHeight = joints[limbs[0].arm.a].y;
+  const stanceTurn=.102+.041*Math.sin(choice*1.527+1.6);
+  const stanceDepth=.046+.029*Math.cos(choice*1.903);
+  const leadBias=.014*Math.sin(choice*3.54+.71);
   const hipHeight = joints[limbs[0].leg.a].y;
   const footHeight = joints[limbs[0].leg.c].y;
   const phase = ({ player:.1,rider:2.4,guard:4.7,clerk:1.55,civilian:3.5 }[role] ?? 0) + choice*1.71;
   const express=facialPerformance({skin,eyes,lashes,role,choice,phase});
   const leadingHand = (choice+(role==='clerk' || role==='player'?1:0))%2 ? -1 : 1;
-  const locomotion = seated ? null : createLocomotion({group,bones,joints,byName,parents:library.parents,variant:choice});
+  const locomotion = seated ? null : createLocomotion({group,bones,joints,byName,parents:library.parents,variant:choice,body,
+    sole:shoes.geometry.attributes.position});
   const secondaryMotion = createSecondaryMotion({
-    group, waist:bones[waist], chest:bones[chest], head:bones[head], headRest:joints[head],
+    group, waist:bones[waist], chest:bones[chest], head:bones[head], headRest:rest[head],
     vest:role==='player' ? vest : null, hair:shape==='kitchen' && hair.visible ? hair : null,
   });
+  const pouch=group.getObjectByName('player-soft-pouch');
+  // Keep the reference pouch at the physical contact plane shared by the
+  // waist collider and the soft-body solver. Alter it only for size changes.
+  if(pouch)pouch.position.z+=.112*(body.waistDepth-.928)-.024*Math.max(0,body.mass);
   let lastTime, leanVelocity=0, lean=0, bank=0, fightMotion;
   function newFightLayer() {
     return createFightMotion({group,bones,joints,byName,limbs,leadingHand,skin,eyes,lashes,
@@ -583,7 +631,7 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
       localRotations,worldPositions,applyRotation,local,world,solve});
   }
   const blend={talk:0,argue:0,scuffle:0,recoil:0,ride:seated ? 1 : 0};
-  function update(time=0, {motion=seated?'ride':'idle', intensity=1, steer=0, speed, carrying=0, ridePose, floorAt, fight}={}) {
+  function update(time=0, {motion=seated?'ride':'idle', intensity=1, steer=0, speed, carrying=0, ridePose, floorAt, fight, articulation,portraitView=false}={}) {
     const t=Number.isFinite(time)?time:0;
     const dt=t-lastTime;
     const ease=lastTime===undefined || dt<0 || dt>.35 ? 1 : 1-Math.exp(-Math.max(0,dt)*16);
@@ -616,42 +664,46 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
       bank+= (roll-bank)*(1-Math.exp(-dt*10));
     }
     const wind=ride*THREE.MathUtils.smoothstep(Number.isFinite(speed)?speed:0,5,22);
-    const pitch=ride*(.55*targetLean+.45*lean-.08-.45*Math.abs(barAngle))-.074*wind;
+    const pitch=ride*(.55*targetLean+.45*lean-.08-.45*Math.abs(barAngle)-Math.abs(body?.delta??0)*.43)-.074*wind;
     const breath=Math.sin(t*1.78+phase), speech=Math.sin(t*4.15+phase);
     const tussle=Math.sin(t*7.1+phase), flinch=(.7+.3*Math.cos(t*7+phase))*recoil;
-    const face=express(t,blend,flinch,turn,impact);
+    const face=express(t,blend,flinch,turn,impact,articulation,portraitView);
     const resting=1-Math.min(1,ride+scuffle+flinch+(locomotion?.weight??0));
-    const shift=resting*Math.tanh(1.55*Math.sin(t*.63+phase));
-    offsets.set(.018*scuffle*tussle+.019*shift,-.059*scuffle-.035*flinch-.005*resting,0);
+    const shift=resting*Math.tanh(1.95*Math.sin(t*.60+phase));
+    offsets.set(.018*scuffle*tussle+.028*shift,-.059*scuffle-.035*flinch-(.004+.004*(1-shift*shift))*resting,.006*resting);
     offsets.x+=ride*bank*.145;
-    const seatedWidth=role==='player'?group.scale.x:1;
-    const seatedDepth=role==='player'?group.scale.z:1;
-    offsets.y+=ride*(1.025-hipHeight); offsets.z+=ride*.115/seatedDepth;
+    const seatedWidth=group.scale.x,seatedDepth=group.scale.z;
+    offsets.y+=ride*(1.025-hipHeight); offsets.z+=ride*(.115+Math.min(0,body?.delta??0)*.28)/seatedDepth;
     bones[root].position.copy(joints[root]).add(offsets);
-    local(root,-.06*ride+.08*flinch,.04*shift,-.045*scuffle*tussle-.027*shift);
-    local(waist,-.23*ride-.05*argue-.10*scuffle+.14*flinch+.005*breath+.62*pitch,
+    local(root,-.06*ride+.08*flinch+.015*resting,.064*shift,-.045*scuffle*tussle+.023*shift);
+    local(waist,-.23*ride-.05*argue-.10*scuffle+.14*flinch+.005*breath+.62*pitch-(body?.lean??0)*(1-ride)-.042*resting,
       .09*scuffle*tussle+.42*twist,.011*breath+.58*roll+.042*shift);
     local(chest,-.15*ride-.032*argue-.045*scuffle+.04*flinch+.38*pitch,
-      .08*argue*speech+.16*scuffle*tussle+.58*twist,.42*roll);
+      .08*argue*speech+.16*scuffle*tussle+.58*twist-.10*shift,.42*roll-.052*shift);
     local(neck,.19*ride+.024*talk*speech+.025*flinch-.56*pitch-.12*impact+.022*wind,
-      -.075*ride*turn+.033*breath,.65*bank);
+      -.075*ride*turn+.033*breath+.056*shift,.65*bank-.013*shift);
     local(head,.12*ride+.023*talk*speech+.045*argue*Math.sin(t*5.4+phase)+face.nod,
       -.085*ride*turn+.04*talk*Math.sin(t*.89+phase)-.06*scuffle*tussle+face.yaw,
       .015*breath+.055*flinch);
     local(jaw,face.jaw);
-    for (const {side,arm,leg,fingers,hand,fromRest,spread} of limbs) {
-      const ankleX=side*(.142+ride*(.201/seatedWidth-.142)+scuffle*.065);
-      const ankleY=footHeight+ride*(.525-footHeight);
-      const ankleZ=-ride*.246/seatedDepth+scuffle*.15*side+side*.049*resting*leadingHand;
-      solve(leg,ankleX,ankleY,ankleZ,side*.15,0,-1);
-      world(leg.c,-.08*ride,side*-.055);
+    for (const {side,arm,leg,fingers,hand,fromRest,spread,thumb} of limbs) {
+      const ankleX=side*(THREE.MathUtils.lerp(body.stance+leadBias,.201/seatedWidth,ride)+scuffle*.065);
+      const ankleY=THREE.MathUtils.lerp(locomotion?.heelHeight??footHeight,.525,ride);
+      const ankleZ=-ride*.246/seatedDepth+scuffle*.15*side+(.013+side*stanceDepth*leadingHand)*resting;
+      solve(leg,ankleX,ankleY,ankleZ,side*(.08+.07*ride),0,-1);
+      world(leg.c,-.08*ride,-side*(.055+resting*(stanceTurn-.055+.045*side*leadingHand)));
       const reachHeight=worldPositions[chest].y-joints[chest].y;
-      let tx=side*.205,ty=shoulderHeight-.47+reachHeight,tz=-.061;
+      const carryingBag=carrying>=(side<0?1:2);
+      const width=body.handSpace;
+      const reach=arm.lenA+arm.lenB;
+      const easeHand=.021+.008*Math.sin(t*.84+side+phase)+.22*Math.max(0,width);
+      const hangX=side*(.235+width+(carryingBag?.042:0)+(shape==='kitchen'?-.007:0));
+      let tx=hangX,ty=shoulderHeight-reach+easeHand+reachHeight,tz=-.084;
       const active = side===leadingHand ? 1 : .20;
       const gesture = active*talk*(.07+.91*face.gesture);
       tx+=.013*shift;
-      ty+=resting*.016*(1+Math.sin(t*1.22+phase+side));
-      tz+=resting*(side*.021*shift+.014*Math.sin(t*1.74+phase));
+      ty+=.011*resting*side*shift;
+      tz+=resting*(side*.028*shift+.013*Math.sin(t*1.66+phase))-(carryingBag?.033:0);
       tx+=side*(gesture*(.055+.045*speech)+.075*argue+.07*scuffle+.075*flinch);
       ty+=gesture*(.25+.045*speech)+argue*(.23+.065*side*speech)
         +scuffle*(.29+.065*side*tussle)+.25*flinch;
@@ -661,12 +713,12 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
       tx=THREE.MathUtils.lerp(tx,(side*.30*barCos+.077*barSin)/seatedWidth,ride);
       ty=THREE.MathUtils.lerp(ty,1.201,ride);
       tz=THREE.MathUtils.lerp(tz,(-.51+.077*barCos*seatedDepth-side*.30*barSin)/seatedDepth,ride);
-      solve(arm,tx,ty,tz,side*.68,-.25,1);
+      solve(arm,tx,ty,tz,side*(.39+.43*ride+.35*gesture+5.2*Math.max(0,width)),-.25,1);
       // The thumb direction and wrist axis fix palm orientation independently.
       // The palm faces the leg at rest and covers the handlebar when seated.
-      handLength.set(side*(.035-.16*gesture),-.985+.79*gesture+.73*argue+.69*scuffle,
-        -.09-.72*gesture-.68*argue-.65*scuffle);
-      radialDirection.set(-side*(.05+.40*gesture+.35*argue),.07+.45*gesture,-1+.47*gesture);
+      handLength.set(side*(-.041-.16*gesture),-.985+.79*gesture+.73*argue+.69*scuffle,
+        -.212-.72*gesture-.68*argue-.65*scuffle);
+      radialDirection.set(side*(.115-.5*gesture-.35*argue+.12*shift*side),.07+.45*gesture,-1+.47*gesture);
       handLength.lerp(desired.set(side*.04*barCos-barSin,-.23,-barCos-side*.04*barSin),ride).normalize();
       radialDirection.lerp(desired.set(-side*barCos-.04*barSin,.10,side*barSin-.04*barCos),ride);
       radialDirection.addScaledVector(handLength,-radialDirection.dot(handLength)).normalize();
@@ -681,6 +733,7 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
           const bendAmount=curl*(segment===0?.64:segment===1?1.03:.78);
           fingerRotation.setFromAxisAngle(hand.radial,side*bendAmount);
           if (!segment && i>0) fingerRotation.multiply(spread[i]);
+          if(i===0&&!holdingBag)fingerRotation.slerp(thumb[segment],1-Math.min(1,ride+gesture+.7*argue+scuffle+runGrip));
           bones[bone].quaternion.copy(fingerRotation);
         });
       });
@@ -713,5 +766,5 @@ export function createCharacter({ role = 'civilian', variant = 0, seated = false
       geometry.dispose();
     });
   }
-  return { group, update, locomotion, secondaryMotion, wardrobe, sculpt, dispose };
+  return { group, update, locomotion, secondaryMotion, wardrobe, sculpt, dispose,measurements:body?.measurements };
 }

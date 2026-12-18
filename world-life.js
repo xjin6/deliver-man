@@ -3,7 +3,7 @@ import { CITY } from './city3d.js';
 import { createStreetPopulation } from './street-population/population.js';
 
 /** Street life, weather and signals share one district clock. */
-export function createWorldLife(scene, { locations = [], scenery = [], district = null, crowd = null, camera = null } = {}) {
+export function createWorldLife(scene, { locations = [], scenery = [], district = null, crowd = null, camera = null, mouth } = {}) {
   const root = new THREE.Group();
   root.name = 'street-life';
   scene.add(root);
@@ -48,9 +48,9 @@ export function createWorldLife(scene, { locations = [], scenery = [], district 
     c.strokeStyle = '#343e3b'; c.lineWidth = 12; c.strokeRect(8, 8, 496, 240);
     c.fillStyle = '#263936'; c.textAlign = 'center';
     c.font = '700 68px "PingFang SC", "Microsoft YaHei", sans-serif';
-    c.fillText(title, 256, 108, 465);
+    c.fillText(title, 256, 108);
     c.font = '500 29px "PingFang SC", "Microsoft YaHei", sans-serif';
-    c.fillText(subtitle, 256, 181, 465);
+    c.fillText(subtitle, 256, 181);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
@@ -122,7 +122,7 @@ export function createWorldLife(scene, { locations = [], scenery = [], district 
 
   const closures = district ? [] : [{
     id: 'roadworks-60-30', minX: 60 - CITY.roadHalf - 0.35, maxX: 60 + CITY.roadHalf + 0.35,
-    minZ: 28.4, maxZ: 31.6, x: 60, z: 30, label: 'Roadworks · detour',
+    minZ: 28.4, maxZ: 31.6, x: 60, z: 30, label: '道路施工 · 请绕行',
   }];
   function roadworks(closure) {
     const works = new THREE.Group();
@@ -139,7 +139,7 @@ export function createWorldLife(scene, { locations = [], scenery = [], district 
       mesh('cone', materials.orange, works, [x, 0.36, z], [0.19, 0.57, 0.19]);
       mesh('cylinder', materials.white, works, [x, 0.36, z], [0.10, 0.1, 0.10]);
     }
-    const boardMap = labelTexture('ROAD CLOSED', 'DETOUR AT THE NEXT JUNCTION');
+    const boardMap = labelTexture('道路施工', '前方封闭  ·  下一路口绕行');
     const boardMat = mat('#eac257', { map: boardMap, roughness: 0.65 });
     const boardGeometry = new THREE.PlaneGeometry(4.2, 2.1);
     for (const side of [-1, 1]) {
@@ -154,10 +154,10 @@ export function createWorldLife(scene, { locations = [], scenery = [], district 
   const observer = new THREE.Vector3(), commotion = new THREE.Vector3();
   const population = createStreetPopulation(root, {
     locations:locations.length ? locations : district?.locations ?? [],
-    district, crowd, camera, scenery:[...scenery,...solidProps,...closures],
+    district, crowd, camera, mouth, scenery:[...scenery,...solidProps,...closures],
   });
 
-  const weather = { name: 'Clear', rain: 0, grip: 1, visibility: 1 };
+  const weather = { name: '晴', rain: 0, grip: 1, visibility: 1 };
   const particleCount = 680, positions = new Float32Array(particleCount * 3);
   const hash = n => { const value = Math.sin(n * 127.1 + 17.7) * 43758.5453; return value - Math.floor(value); };
   for (let i = 0; i < particleCount; i++) {
@@ -201,7 +201,7 @@ export function createWorldLife(scene, { locations = [], scenery = [], district 
     const targetRain = phase >= 180 && phase <= 210 ? Math.min(1, (phase - 180) / 5, (210 - phase) / 5) : 0;
     weather.rain = THREE.MathUtils.damp(weather.rain, targetRain, 2, delta);
     population.update(elapsed, hasView ? observer : null, hasClash ? commotion : null, delta, weather.rain);
-    weather.name = weather.rain > 0.08 ? 'Light rain' : 'Clear';
+    weather.name = weather.rain > 0.08 ? '小雨' : '晴';
     weather.grip = 1 - weather.rain * 0.17; weather.visibility = 1 - weather.rain * 0.24;
     rain.visible = weather.rain > 0.005; rainMaterial.opacity = weather.rain * (night ? 0.52 : 0.66);
     puddleMaterial.opacity = weather.rain * 0.22;
@@ -218,7 +218,7 @@ export function createWorldLife(scene, { locations = [], scenery = [], district 
     }
   }
   function reset() {
-    Object.assign(weather, { name: 'Clear', rain: 0, grip: 1, visibility: 1 });
+    Object.assign(weather, { name: '晴', rain: 0, grip: 1, visibility: 1 });
     rain.visible = false; rainMaterial.opacity = 0; puddleMaterial.opacity = 0;
     population.reset();
     updateSignals(0);

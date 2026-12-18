@@ -1,74 +1,87 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#17262c">
 <link rel="icon" href="data:,">
-<title>Deliver Man</title>
+<title>青禾 · 骑手日记 — 城市配送</title>
 <link rel="stylesheet" href="./scene.css">
 <link rel="stylesheet" href="./fitting-room.css">
+<link rel="stylesheet" href="./story.css">
 </head>
 <body>
-<canvas id="world" aria-label="An open city seen from behind your rider. Use WASD to move, G to get on or off the scooter, E to pick up or deliver, and F to talk."></canvas>
+<canvas id="world" aria-label="第三人称三维开放城市。WASD 骑行或步行，G 上下车，E 取送餐，F 与附近人物交谈。"></canvas>
 <div class="vignette" aria-hidden="true"></div><div class="grain" aria-hidden="true"></div>
 <header class="topbar">
-<div class="brand"><span class="brand-mark">↗</span><div>Deliver Man<small>QINGHE COURIER SERVICE</small></div></div>
-<div class="world-meta"><span class="weather-dot"></span><span id="district">South District · Golden hour</span><time id="clock">17:42</time></div>
-<div class="top-actions"><button id="quality-button" class="quality-button" aria-label="Switch graphics quality">Graphics · Smooth</button><button id="photo-button" aria-label="Save a photo" title="Save a photo">▣</button><button id="audio-button" aria-label="Enable city sounds" aria-pressed="false">♫ <span>Sound off</span></button><button id="pause-button" disabled aria-label="Pause game">Ⅱ</button></div>
+  <div class="world-meta"><span id="district"></span><time id="clock"></time></div>
+  <button id="pause-button" disabled title="暂停与设置 · Esc" aria-label="暂停与设置"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg></button>
 </header>
 <section id="start-screen" class="start-screen">
-<div class="start-copy">
-  <div class="chapter-label"><i></i>Choose your district</div>
-  <div id="city-choices" class="city-choices" role="group" aria-label="Shift location">
-    <button data-city="beijing">Beijing</button><button data-city="shanghai">Shanghai</button><button data-city="guangzhou">Guangzhou</button><button data-city="qinghe">Qinghe</button>
+  <div class="start-copy">
+    <h1 id="game-title" aria-label="青禾 · 骑手日记">骑手日记</h1>
+    <button id="district-picker" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg><span id="start-city"></span><strong id="area-title"></strong><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    <nav class="start-actions" aria-label="主菜单">
+      <button id="start-button" disabled>载入街区…</button>
+      <button id="story-start" disabled>街坊故事</button>
+      <button id="explore-button" disabled>自由探索</button>
+      <button id="studio-start" disabled>骑手造型</button>
+    </nav>
+    <div id="city-record" hidden></div>
+    <div id="storage-warning" role="alert" hidden></div>
   </div>
-  <h1 id="area-title">Jinsong North</h1>
-  <p id="area-description"></p>
-  <div id="area-cartogram" class="area-cartogram"><canvas id="area-plan" width="192" height="192" aria-label="Street map of the selected district"></canvas><div><strong id="plan-location"></strong><small id="plan-size"></small><small id="plan-source"></small></div></div>
-  <div id="building-options" class="building-options" role="group" aria-label="Beijing building data"><span>Buildings</span><button data-layer="osm">OSM</button><button data-layer="cmab">CMAB</button><button data-layer="globfp">3D-GloBFP</button></div>
-  <div class="start-actions"><button id="start-button" class="start-button" disabled>Loading district…</button><button id="explore-button" class="explore-button" disabled>Free roam</button>
-    <button id="studio-start" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3c0 4 6 4 6 0l6 3-2 6-2-1v10H7V11l-2 1-2-6Z"/></svg>Rider studio</button>
-  </div>
-  <div class="start-hint">B Enter · V View · G Mount / dismount · P Phone · K Music</div>
-  <div id="city-record" class="start-hint" hidden></div>
-</div>
-<div class="start-bottom"><button id="map-credits-button">Map credits</button><span>Drag to look around · Scroll to zoom</span></div>
+  <button class="open-options" id="start-options" aria-label="设置与操作" title="设置与操作" data-open-settings></button>
+  <div class="start-bottom"><button id="map-credits-button">地图来源与许可</button><span><kbd>↑</kbd><kbd>↓</kbd> 选择　 <kbd>↵</kbd> 确认</span></div>
 </section>
-<section id="hud" class="hud" hidden aria-label="Rider status and delivery">
-<aside class="mission-panel">
-<div class="mission-caption"><span id="mission-chapter">First shift</span><span class="live-badge">On duty</span></div>
-<h2 id="mission-title">Hot noodle soup</h2>
-<div class="mission-step"><span id="mission-symbol">↗</span><div><small id="mission-phase">Go to pickup</small><strong id="mission-place">Lane Noodles</strong></div><b id="mission-distance">20 m</b></div>
-<div class="mission-divider"></div>
-<div class="mission-details"><span id="mission-route">Lane Noodles → Wutong Court</span><strong id="mission-pay">¥12.00</strong></div>
-<div id="delivery-timer" class="delivery-timer" hidden><span>Time to deliver</span><span id="delivery-time">01:20</span><div><i id="delivery-time-bar"></i></div></div>
-<div class="mission-note" id="mission-note">Stop at the shop and press E to pick up the meal.</div>
+<dialog id="district-select" class="folio" aria-labelledby="district-title">
+  <button class="folio-close" aria-label="返回">×</button>
+  <h2 id="district-title">出勤街区</h2>
+  <div class="district-content">
+    <nav id="city-choices" class="city-choices" aria-label="出勤城市">
+      <button data-city="beijing">北京<small>劲松北社区</small></button>
+      <button data-city="shanghai">上海<small>曹杨一村</small></button>
+      <button data-city="guangzhou">广州<small>荔湾沙面</small></button>
+      <button data-city="qinghe">青禾<small>海滨</small></button>
+    </nav>
+    <div class="district-detail">
+      <div id="area-cartogram"><canvas id="area-plan" width="360" height="360" aria-label="街区道路图"></canvas><div><strong id="plan-location"></strong><small id="plan-size"></small><small id="plan-source"></small></div></div>
+      <p id="area-description"></p>
+      <div id="building-options" role="group" aria-label="北京建筑数据"><span>建筑</span><button data-layer="osm">OSM</button><button data-layer="cmab">CMAB</button><button data-layer="globfp">3D-GloBFP</button></div>
+    </div>
+  </div>
+</dialog>
+<section id="hud" class="hud" hidden aria-label="骑行状态和配送任务">
+<aside class="mission-panel" hidden>
+  <div class="objective"><span id="mission-symbol"></span>
+    <div><small><span id="mission-phase"></span><b id="mission-distance"></b></small>
+      <strong id="mission-place"></strong></div>
+  </div>
+  <div id="delivery-timer" class="delivery-timer" hidden><div><i id="delivery-time-bar"></i></div><time id="delivery-time"></time></div>
+  <span id="mission-tip"></span>
 </aside>
-
-<div class="cash-panel"><span>Shift earnings</span><strong id="cash">¥0.00</strong><small id="completed">Delivered: 0</small><span id="bag">Meals 0 / 2</span><small id="rating">Rating 5.0</small><small id="street-reputation">Reputation 0</small></div>
-<div id="task-switch" class="task-switch" hidden><button id="switch-task">Next order <kbd>Q</kbd></button></div>
-<div class="speedometer"><div><strong id="speed">00</strong><span>km/h</span></div><div class="speed-track"><i id="speed-bar"></i></div><small id="ride-status">Ready to ride</small><button id="cruise-button">Auto-ride <kbd>R</kbd></button><button id="mount-button"><span id="mount-label">Dismount</span> <kbd>G</kbd></button></div>
-<div class="mini-map-shell" id="mini-map-shell"><div class="map-heading"><span id="minimap-title">District</span><button id="map-button" aria-label="Open district map">⤢ <kbd>M</kbd></button></div><canvas id="minimap" width="360" height="360" aria-label="District map showing your rider and current stop"></canvas><div class="map-legend"><span><i class="you"></i>You</span><span><i class="target"></i>Stop</span><span id="map-distance"></span></div></div>
-<button id="phone-button" class="phone-dock" aria-label="Open courier phone"><span class="phone-dock-icon">▣</span><span><strong>Qinghe Dispatch</strong><small id="phone-status">Browse offers</small></span><b id="phone-badge" hidden>0</b><kbd>P</kbd></button><div id="world-status" class="world-status"><span id="weather-status">Clear · Dry roads</span><span>Roadworks · Route adjusted</span></div><div class="interaction" id="interaction" hidden><button id="interact-button"><kbd>E</kbd><span id="interaction-text">Pick up</span><small id="interaction-place"></small></button></div>
-<div class="interaction talk-prompt" id="talk-prompt" hidden><button id="talk-button"><kbd>F</kbd><span>Talk</span><small id="talk-label"></small></button></div>
-<div class="controls-help" id="controls-help"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>F</kbd> Talk</span><span><kbd>SHIFT</kbd> Boost</span><span><kbd>SPACE</kbd> Brake</span><span>Drag to look around</span><span><kbd>P</kbd> Phone</span><span><kbd>N</kbd> Day / night</span><span><kbd>Y</kbd> Rain</span><button id="recover-button">Recover scooter <kbd>T</kbd></button></div>
-<div class="mobile-controls"><div class="mobile-steer"><button data-drive="left" aria-label="Turn left">‹</button><button data-drive="right" aria-label="Turn right">›</button></div><div class="mobile-pedals"><button data-drive="brake" aria-label="Brake or reverse">Brake</button><button data-drive="throttle" aria-label="Accelerate">Ride ↑</button><button id="mobile-boost" aria-label="Boost">⚡</button></div></div>
+<div class="mini-map-shell" id="mini-map-shell">
+  <button id="map-button" title="地图 · M" aria-label="展开地图"><canvas id="minimap" width="400" height="400" aria-label="附近街道"></canvas></button>
+  <button id="phone-button" class="phone-dock" title="手机 · P" aria-label="打开骑手手机"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.8"/><path d="M11 18.5h2"/></svg><b id="phone-badge" hidden></b></button>
+  <div class="speedometer"><strong id="speed">00</strong><span>km/h</span><b id="auto-signal" hidden>巡航</b></div>
+</div>
+<div id="world-status" class="world-status"><span id="weather-status"></span><span></span></div>
+<div class="interaction" id="interaction" hidden><button id="interact-button"><kbd>E</kbd><span id="interaction-text">取餐</span><small id="interaction-place"></small></button></div>
+<div class="interaction talk-prompt" id="talk-prompt" hidden><button id="talk-button"><kbd>F</kbd><span>交谈</span><small id="talk-label"></small></button></div>
+<div class="mobile-controls"><div class="mobile-steer"><button data-drive="left" aria-label="左转">‹</button><button data-drive="right" aria-label="右转">›</button></div><div class="mobile-pedals"><button data-drive="brake" aria-label="刹车或倒车">刹车</button><button data-drive="throttle" aria-label="前进">油门 ↑</button><button id="mobile-boost" aria-label="加速">⚡</button></div></div>
 </section>
 <section id="street-dialogue" class="street-dialogue" role="dialog" aria-modal="true" aria-labelledby="street-name street-title" hidden>
   <div class="street-caption"><small id="street-kicker"></small><h2 id="street-name"></h2><span id="street-title"></span></div>
   <p id="street-line" aria-live="polite"></p>
-  <div id="street-bout" hidden><div class="street-balance"><label>Your balance <meter id="street-player-balance" min="0" max="3" value="3"></meter></label><label>Their balance <meter id="street-npc-balance" min="0" max="3" value="3"></meter></label></div><small id="street-cue"></small></div>
+  <div id="street-bout" hidden><div class="street-balance"><label>你的架势 <meter id="street-player-balance" min="0" max="3" value="3"></meter></label><label>对方架势 <meter id="street-npc-balance" min="0" max="3" value="3"></meter></label></div><small id="street-cue"></small></div>
   <div id="street-options" class="street-options"></div>
 </section>
 <div id="phone-mount"></div>
-<button id="studio-pause">Rider studio <kbd>I</kbd></button>
-<button id="voice-button" aria-pressed="true" aria-label="NPC voices">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M8 10v1m4-4v7m4-5v3"/></svg>
+<button id="voice-button" aria-pressed="true" aria-label="人物语音">
+  人物对白
   <span id="voice-label"></span>
 </button>
-<button id="stability-button" aria-pressed="true"><strong>Steady camera</strong><b id="steady-state"></b></button>
-<button id="on-air" hidden aria-label="Open music player"><span aria-hidden="true">♫</span><strong id="now-title"></strong><kbd>K</kbd></button>
+<button id="stability-button" aria-pressed="true"><strong>镜头防抖</strong><b id="steady-state"></b></button>
+<button id="on-air" hidden aria-label="打开音乐播放器"><span aria-hidden="true">♫</span><strong id="now-title"></strong><kbd>K</kbd></button>
 <div id="street-meters" aria-hidden="true"></div>
 <div id="damage-pulse" aria-hidden="true"></div>
 <div id="street-bout-hud" hidden>
@@ -76,29 +89,73 @@
   <div><span id="vital-meter"><i id="fight-health"></i></span><b id="fight-vital">100</b></div>
   <small id="fight-instruction"></small>
 </div>
-<div id="fight-hint" hidden>Click a person to punch · Hold right button to guard</div>
+<div id="fight-hint" hidden>左键点击人物出拳　按住右键格挡</div>
 <button id="use-bike" class="take-vehicle" hidden><kbd>Z</kbd><span id="bike-action"></span></button>
 <button id="use-car" class="take-vehicle" hidden><kbd>X</kbd><span id="car-action"></span></button>
 <div id="threshold" aria-hidden="true"></div>
-<button id="view-button" hidden title="Toggle first-person view"><kbd>V</kbd> View</button>
+<button id="view-button" hidden title="切换第一人称视角"><kbd>V</kbd> 视角</button>
 <section id="room-strip" hidden>
   <strong id="room-floor"></strong><div><b id="room-name"></b><span id="room-tip"></span></div>
-  <button id="leave-building">Street <kbd>T</kbd></button>
+  <button id="leave-building">回街上 <kbd>T</kbd></button>
 </section>
 <button id="door-button" hidden><kbd>B</kbd><span><strong id="door-action"></strong><small id="door-name"></small></span></button>
 <section class="fall-screen" id="fall-screen" hidden aria-live="polite">
-  <div><strong id="fall-title">Scooter down</strong><small id="fall-detail"></small></div>
-  <button id="fall-recover" disabled><kbd>T</kbd> Recover scooter</button>
+  <div><strong id="fall-title">车辆倒地</strong><small id="fall-detail"></small></div>
+  <button id="fall-recover" disabled><kbd>T</kbd> 扶车继续</button>
 </section>
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-kicker"></span><strong id="toast-text"></strong></div>
-<div id="pause-screen" class="pause-screen" hidden><div><span id="pause-city"></span><h2>Shift paused</h2><p id="shift-summary"></p><button id="resume-button" class="start-button">Resume ↗</button><button id="restart-button" class="quiet-button">Restart this district</button><button id="change-district" class="quiet-button">End shift and choose a district</button><p>WASD Move · G Mount / dismount · F Talk · E Handoff · P Phone · M Map</p></div></div>
-<dialog id="map-credits"><h2>Map credits</h2><p id="map-origin"></p><p id="data-details"></p><div id="data-links"></div><button id="download-map">Save district data</button><button id="close-credits">Close</button></dialog>
-<div id="error-screen" class="error-screen" hidden><h2>The city could not load</h2><p id="error-message"></p><button onclick="location.reload()">Reload</button></div>
+<section id="pause-screen" class="pause-screen" hidden aria-label="暂停">
+  <div class="pause-layout">
+    <div><small id="pause-city"></small><h2>暂停中</h2>
+      <nav id="pause-menu">
+        <button id="resume-button">继续游戏</button>
+        <button id="open-quick">快捷操作</button>
+        <button id="studio-pause">骑手造型</button>
+        <button id="pause-options" data-open-settings>设置与操作</button>
+        <button id="restart-button">本区重新开始</button>
+        <button id="change-district">结束本班</button>
+      </nav>
+    </div>
+    <div class="shift">
+      <div class="cash-panel"><div><span>本班收入</span><span class="live-badge"></span></div><strong id="cash"></strong>
+        <div><small id="completed"></small><span id="bag"></span></div>
+        <div><small id="rating"></small><small id="street-reputation"></small></div>
+      </div>
+      <div class="summary"><small id="mission-chapter"></small><h3 id="mission-title"></h3><b id="mission-route"></b><strong id="mission-pay"></strong><p id="mission-note"></p></div>
+    </div>
+  </div>
+</section>
+<dialog id="options" class="folio" aria-labelledby="options-title">
+  <button class="folio-close" aria-label="返回">×</button>
+  <h2 id="options-title">设置与操作</h2>
+  <div class="settings-layout">
+    <div class="controls-group" id="preferences">
+      <button id="quality-button">画质 · 精细</button>
+      <button id="audio-button" aria-pressed="false">城市音效 <span>关闭</span></button>
+      <button id="hud-style">界面 <b>简洁</b></button>
+    </div>
+    <div class="keys-list"></div>
+  </div>
+</dialog>
+<dialog id="quick" class="folio" aria-labelledby="quick-title">
+  <button class="folio-close" aria-label="返回">×</button>
+  <h2 id="quick-title">快捷操作</h2>
+  <div class="top-actions">
+    <button id="quick-phone">骑手手机 <kbd>P</kbd></button><button id="quick-map">街区地图 <kbd>M</kbd></button>
+    <button id="mount-button"><span id="mount-label">下车步行</span> <kbd>G</kbd></button>
+    <button id="cruise-button">导航巡航 <kbd>R</kbd></button>
+    <button id="photo-button">拍摄街景</button>
+    <button id="recover-button">回到街口 <kbd>T</kbd></button>
+    <div id="task-switch" hidden><button id="switch-task">切换订单 <kbd>Q</kbd></button></div>
+  </div>
+</dialog>
+<dialog id="map-credits"><h2>地图资料</h2><p id="map-origin"></p><p id="data-details"></p><div id="data-links"></div><button id="download-map">保存本区地图数据</button><button id="close-credits">关闭</button></dialog>
+<div id="error-screen" class="error-screen" hidden><h2>城市暂时没有加载成功</h2><p id="error-message"></p><button onclick="location.reload()">重新加载</button></div>
 <script id="game-loader">
 // A local double click needs the edition with embedded JavaScript and textures.
 if (location.protocol === 'file:') {
   const release = /\/dist\/index\.html$/.test(location.pathname) ? './' : './dist/';
-  location.replace(release + 'deliver-man.html' + location.search + location.hash);
+  location.replace(release + '青禾骑手日记.html' + location.search + location.hash);
 } else {
   import('./bundle.js').catch(error => {
     document.getElementById('error-screen').hidden = false;

@@ -329,7 +329,7 @@ export function createStreetPopulation(root,options) {
         const motion=w.watchingSince!==null && now-w.watchingSince<.85 ? 'recoil' :
           w.velocity>2.12 ? 'run' : w.velocity>.08 ? 'walk' : w.speaking ? 'talk' : 'idle';
         w.detail.update(now+w.phase*3,{motion,intensity:w.speaking ? .98 : .8,speed:w.velocity,
-          fight:w.fight?.pose,floorAt:w.fight?height:undefined,
+          fight:w.fight?.pose,floorAt:w.fight?height:undefined,articulation:!w.fight?options.mouth?.(w.group.name):null,
           carrying:!w.fight && (w.role==='shopper'||w.role==='commuter'||w.role==='customer'||w.canopy) ? 1 : 0});
       } else {
         retire(w);

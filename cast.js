@@ -1,3 +1,6 @@
+import {localRider,personalFace,personalHair,cardigan,guestFace,isImported,faceCount} from './portraits/local.js';
+import {guest} from './portraits/scan/identity.js';
+
 // One key per resident, stable across visibility changes, cutscenes and visits.
 // Independent deterministic draws avoid locking hair, age and clothing to the
 // same small set of combinations just because the character uses a given rig.
@@ -8,13 +11,16 @@ export const dyes=[
 ];
 export const soles=[0xe7e5dc,0x3c4349,0x27314a,0xa77353,0xa34738,0x668675,0x8e8379,0xd1ae70];
 export const defaultLook=Object.freeze({
+  heightCm:175,weightKg:70,
   face:2,hair:1,hairTone:0,accessory:0,beard:0,build:1,
-  style:-1,bottom:0,pattern:0,shirt:0x326966,pants:0x363f57,accent:0xece5d6,shoe:0x3c4349,helmet:0,
+  style:-1,bottom:0,pattern:0,shirt:0x326966,pants:0x363f57,accent:0xff7028,shoe:0x3c4349,helmet:0,
   noHelmet:true,skin:0xe6b99a,
   mandible:0,fullness:0,alae:0,lipBow:0,nasalBridge:0,contour:0,
 });
+export const bodyLimits=Object.freeze({heightCm:{min:150,max:200},weightKg:{min:43,max:130}});
 export const sculptKeys=['mandible','fullness','alae','lipBow','nasalBridge','contour'];
-const limits={face:23,hair:7,hairTone:7,accessory:5,beard:3,build:4,style:11,bottom:5,pattern:7,
+const limits={face:guestFace+faceCount-1,hair:personalHair,
+  hairTone:7,accessory:5,beard:3,build:4,style:localRider?cardigan:11,bottom:5,pattern:7,
   shirt:0xffffff,pants:0xffffff,accent:0xffffff,shoe:0xffffff,skin:0xffffff,helmet:helmets.length-1};
 export function sanitizeLook(look) {
   const p={...defaultLook};
@@ -23,14 +29,24 @@ export function sanitizeLook(look) {
     if(Number.isInteger(v) && v>=(key==='style'?-1:0) && v<=limits[key])p[key]=v;
   }
   for(const key of sculptKeys) if(Number.isFinite(look?.[key]))p[key]=Math.min(100,Math.max(-100,Math.round(look[key])));
+  for(const [key,{min,max}] of Object.entries(bodyLimits)) {
+    if(Number.isFinite(look?.[key]))p[key]=Math.max(min,Math.min(max,Math.round(look[key])));
+  }
   if(typeof look?.noHelmet==='boolean')p.noHelmet=look.noHelmet;
+  if(isImported(p.face)&&!guest().scans[p.face-guestFace])p.face=personalFace;
   return p;
 }
+export const casualLook=localRider ? Object.freeze(sanitizeLook({
+  ...localRider.look,face:personalFace,hair:personalHair,style:cardigan,
+})) : null;
+export const personalLook=casualLook ? Object.freeze({...casualLook,style:-1,shirt:defaultLook.shirt,
+  pants:defaultLook.pants,shoe:defaultLook.shoe,accent:defaultLook.accent,helmet:defaultLook.helmet}) : null;
+export const workLook=personalLook??defaultLook;
 export function appearanceStore(storage) {
   const key='alley.courier.look.v1';
   const read=()=>{try{return JSON.parse(storage().getItem(key))??{};}catch{return {};}};
   const saved=read();
-  const current=sanitizeLook(saved.current);
+  const current=sanitizeLook(saved.current??personalLook);
   const slots=Array.from({length:3},(_,i)=>saved.slots?.[i]?sanitizeLook(saved.slots[i]):null);
   function write(){
     try {storage().setItem(key,JSON.stringify({current,slots}));return true;} catch {return false;}
@@ -92,6 +108,7 @@ export function personFor(key,activity='pedestrian',attempt=0) {
     style:uniform?-1:fit?pick(fit):next(12),pattern:next(8),shirt,pants,accent:pick(accents),shoe:pick(soles),
     helmet:next(helmets.length),noHelmet:false,
   };
+  if(activity==='rider')profile.accent=pick([0xff7028,0xffca20,0xe7ece0,0xf7af45]);
   if(profile.shirt===profile.accent)profile.accent=0xfcdf90;
   if(activity==='clerk'){profile.hair=0;profile.beard=0;}
   const base=[1.75,1.734,1.614][shape];
@@ -99,11 +116,21 @@ export function personFor(key,activity='pedestrian',attempt=0) {
   profile.skin=palette.skin;
   profile.bottom=activity==='runner'?3:activity==='worker'?4:pick([0,0,1,1,2,3,4,5]);
   for (const key of sculptKeys)profile[key]=next(85)-42;
+  // Keep the physical profile on its own random stream. Revisiting a street
+  // never changes the walker's outfit or face when body ranges are refined.
+  const sample=sampler(key+'@body'+attempt);
+  const spread=()=>((sample(101)+sample(101)+sample(101)+sample(101))-200)/55;
+  const baseHeight=activity==='clerk'?162:uniform?174:[175,171,163][shape];
+  const cm=Math.max(151,Math.min(198,Math.round(baseHeight+spread()*7)));
+  const bmi=22.5+spread()*3.15+[-2,0,1,5,3][profile.build]+(activity==='runner'?-2:0);
+  profile.heightCm=cm;
+  profile.weightKg=Math.min(128,Math.max(43,Math.round(Math.max(17.25,bmi)*cm*cm/1e4)));
+  palette.height=cm/100;
   return {variant,profile,palette};
 }
 
 export function appearanceKey({profile:p,variant}) {
-  return [variant%3,p.face,p.hair,p.hairTone,p.beard,p.accessory,p.style,p.bottom,p.pattern,p.shirt,p.pants,p.shoe].join('.');
+  return [variant%3,p.face,p.hair,p.hairTone,p.beard,p.accessory,p.style,p.bottom,p.pattern,p.shirt,p.pants,p.shoe,p.heightCm,p.weightKg,p.build].join('.');
 }
 
 // Pick among seeded alternatives only at spawn, never as a player turns

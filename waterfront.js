@@ -6,10 +6,10 @@ export function createWaterfront(scene) {
   const group = new THREE.Group(); group.name = 'east-bay-waterfront'; scene.add(group);
   const colliders = [];
   const landmarks = [
-    { name: 'East Bay Waterfront', x: 201, z: 0 },
-    { name: 'Tide Coffee', x: 198.8, z: -32 },
-    { name: 'East Bay Lookout', x: 202.3, z: 108 },
-    { name: 'Marina', x: 204, z: -105 },
+    { name: '东岸海滨 / EAST BAY', x: 201, z: 0 },
+    { name: '海风驿站', x: 198.8, z: -32 },
+    { name: '东岸观景平台', x: 202.3, z: 108 },
+    { name: '游艇码头', x: 204, z: -105 },
   ];
   const material = (color, properties = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.76, ...properties });
   const m = {
@@ -152,8 +152,8 @@ export function createWaterfront(scene) {
       const c = canvas.getContext('2d');
       if (c) {
         c.fillStyle = color; c.fillRect(0, 0, 768, 256); c.strokeStyle = '#e1ceb0'; c.lineWidth = 5; c.strokeRect(12, 12, 744, 232);
-        c.textAlign = 'center'; c.fillStyle = '#fff2d5'; c.font = '600 76px "PingFang SC", "Microsoft YaHei", sans-serif'; c.fillText(title, 384, 121, 696);
-        c.font = '500 31px sans-serif'; c.fillText(subtitle, 384, 187, 690);
+        c.textAlign = 'center'; c.fillStyle = '#fff2d5'; c.font = '600 76px "PingFang SC", "Microsoft YaHei", sans-serif'; c.fillText(title, 384, 121);
+        c.font = '500 31px sans-serif'; c.fillText(subtitle, 384, 187);
         texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
       }
     }
@@ -170,10 +170,10 @@ export function createWaterfront(scene) {
   }
   for (let x = 191; x <= 197.1; x += 0.42) box(m.wood, x, 2.83, -32, 0.095, 0.3, 9.5);
   collider(194, -32, 7.2, 9.8);
-  sign('Tide Coffee', 'TIDE COFFEE  ·  EAST BAY', 197.63, 2.63, -32, 5.6, Math.PI / 2);
+  sign('海风驿站', 'TIDE COFFEE  ·  EAST BAY', 197.63, 2.63, -32, 5.6, Math.PI / 2);
   cylinder(m.steel, 190.5, 1.6, 4, 0.065, 3.2);
   box(m.steel, 190.5, 3.17, 4, 0.12, 0.12, 4.7);
-  sign('EAST BAY  ↗', 'EAST BAY  /  WATERFRONT', 190.35, 2.73, 4, 4.7);
+  sign('东岸  ↗', 'EAST BAY  /  WATERFRONT', 190.35, 2.73, 4, 4.7);
   collider(190.5, 4, 0.25, 0.25);
 
   // Timber lookout flush with the promenade; its centre entry stays clear.
@@ -188,7 +188,7 @@ export function createWaterfront(scene) {
   }
   for (let z = 97.8; z < 118.5; z += 0.8) box(m.woodLight, 206.9, 3.37, z, 5.6, 0.095, 0.19);
   bench(209, 109);
-  sign('Bay Lookout', 'EAST BAY LOOKOUT', 210.85, 1.66, 109, 2.8);
+  sign('看海，慢一点', 'EAST BAY LOOKOUT', 210.85, 1.66, 109, 2.8);
 
   // Private timber dock beyond the continuous sea wall, with moored yachts.
   box(m.darkWood, 235, 0.62, -106, 46, 0.22, 3.3);
@@ -198,7 +198,7 @@ export function createWaterfront(scene) {
     for (const z of [-125, -108]) cylinder(m.darkWood, x, 0.58, z, 0.15, 2.4);
   }
   for (const x of [216, 230, 247, 256]) cylinder(m.darkWood, x, 0.47, -106, 0.16, 2.0);
-  sign('Marina', 'PRIVATE BERTHS  /  STAY BEHIND THE RAIL', 210.84, 1.72, -106, 4.0);
+  sign('游艇码头', 'PRIVATE BERTHS  /  请勿翻越护栏', 210.84, 1.72, -106, 4.0);
 
   // Distant cable-stayed bridge is architectural scenery beyond the playable bank.
   box(m.bridge, 390, 12.2, 0, 12.5, 0.85, 660);
@@ -327,10 +327,10 @@ export function createWaterfront(scene) {
   }
   function districtAt(x, z) {
     if (x < 188 || x > 800 || Math.abs(z) > 750) return null;
-    if (x > 212) return 'East Bay Waters';
-    if (z > 90 && z < 124) return 'East Bay Lookout';
-    if (z > -136 && z < -88) return 'East Bay Marina';
-    return 'East Bay Promenade';
+    if (x > 212) return '东岸海域';
+    if (z > 90 && z < 124) return '东岸 · 观景平台';
+    if (z > -136 && z < -88) return '东岸 · 游艇码头';
+    return '东岸 · 海滨步道';
   }
   update(0, 0);
   return { update, colliders, landmarks, districtAt };

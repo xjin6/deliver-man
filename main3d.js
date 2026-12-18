@@ -14,6 +14,10 @@ import { createEncounterWorld } from './encounter-world.js';
 import { createDispatch } from './dispatch.js';
 import { createPhone } from './phone.js';
 import { createVoices } from './speech/voices.js';
+import { createJournal } from './story/journal.js';
+import { createShell } from './interface/shell.js';
+import { createRadar } from './interface/radar.js';
+import { createStoryScene } from './story/scene.js';
 import { createWorldLife } from './world-life.js';
 import { createWaterfront } from './waterfront.js';
 import { createAtmosphere } from './render-quality.js';
@@ -21,7 +25,6 @@ import { createOpenGameRuntime } from './opengame-runtime/index.js';
 import { selectionFromHash } from './real-maps/catalog.js';
 import { setupDistrictMenu } from './real-maps/menu.js';
 import { createRealDistrict } from './real-maps/district.js';
-import { districtBase, mapProjection } from './real-maps/cartography.js';
 import { localMenu } from './real-maps/orders.js';
 import knownLandmarks from './real-maps/data/landmarks.json' with { type: 'json' };
 import { createShiftRecord } from './real-maps/shift-record.js';
@@ -57,11 +60,11 @@ const shiftRecord = createShiftRecord(region.id);
 const realMap = Boolean(region.data);
 let runtime, physics, streetProps, driving, feedback, tyreTracks, incidents;
 let tour, renderPass, streetLens, cockpit, firstPerson=false, hiddenAvatar=null;
-const english=true;
+const english=false;
 const simulation = createSimulationClock(PHYSICS_DT);
 const motion=createMotionView(), follow=createFollowRig(), frameBudget=createFrameBudget();
 const trafficPoses=createMovingParts(), bikePoses=createMovingParts();
-let trackSun, bloom, steady=true;
+let trackSun, bloom, portraitFill, steady=true;
 const originPoint=new THREE.Vector3();
 const crowd = createCrowd();
 let movement, trafficGuard;
@@ -90,9 +93,7 @@ function graphicsName(){
   return ultra?'ultra':visualQuality?'high':'smooth';
 }
 function labelQuality() {
-  $('quality-button').textContent=english?
-    'Graphics · '+(ultra?'Ultra':visualQuality?'High':'Smooth'):
-    '画质 · '+(ultra?'极致':visualQuality?'精细':'流畅');
+  $('quality-button').innerHTML='画面质量 <b>'+(ultra?'极致':visualQuality?'精细':'流畅')+'</b>';
 }
 let perf = { frames: 0, seconds: 0, fps: 60 };
 const mapLandmarks = [];
@@ -100,6 +101,7 @@ const dayFog = new THREE.Color('#bbcbd1'), rainFog = new THREE.Color('#879caa');
 const skipOcclusionLayer = 3;
 const looks=appearanceStore(()=>window.localStorage);
 let fitting,returnToRide=false;
+let journal,storyScene,shell,radar,visitTime=0;
 
 async function boot() {
   setupDistrictMenu(region);
@@ -125,6 +127,10 @@ async function boot() {
 
   ambient = new THREE.HemisphereLight('#bfdfeb', '#95735d', 1.15);
   scene.add(ambient);
+  // A soft bounce at eye level keeps the brow and eyes legible under a
+  // helmet in close shots. Reuse the same light to avoid shader recompiles.
+  portraitFill=new THREE.PointLight(0xfff5eb,0,4.7,2);
+  scene.add(portraitFill);
   sun = new THREE.DirectionalLight('#ffd4ad', 3.0);
   sun.position.set(-75, 105, 45); sun.castShadow = true;
   sun.shadow.mapSize.set(innerWidth < 760 ? 1024 : 2048, innerWidth < 760 ? 1024 : 2048);
@@ -141,6 +147,7 @@ async function boot() {
     mapLandmarks.push(...city.landmarks,...knownLandmarks[region.id].map(p => ({...p,type:'landmark',realLandmark:true})));
   }
   places = Object.fromEntries(city.locations.map(place => [place.id, place]));
+  radar=createRadar(mctx,city,region);
   const district = realMap ? city : null;
   camera.layers.enable(skipOcclusionLayer);
   {
@@ -150,10 +157,11 @@ async function boot() {
     sun.shadow.camera.layers.enable(skipOcclusionLayer);
   }
   const surroundings = [...city.colliders, ...(waterfront?.colliders ?? [])];
-  life = createWorldLife(scene, { locations: city.locations, traffic: city.traffic, district, crowd, camera, scenery:surroundings });
+  const mouth=id=>voices?.mouth(id);
+  life = createWorldLife(scene, { locations: city.locations, traffic: city.traffic, district, crowd, camera, mouth, scenery:surroundings });
   const scenery = [...surroundings, ...life.closures,...(life.solidProps ?? [])];
   scooters=createScooterFleet({scene,crowd,profile:looks.current});
-  street = createEncounterWorld(scene, { locations: city.locations, colliders: scenery, district, crowd,parkScooter:scooters.parkScooter,
+  street = createEncounterWorld(scene, { locations: city.locations, colliders: scenery, district, crowd,mouth,immersive:()=>shell?.immersive,parkScooter:scooters.parkScooter,
     extraClear: (a,b,radius) => !incidents || incidents.clearSegment(a,b,radius) });
   staticObstacles = [...scenery,...street.colliders];
   physics = await createPhysicsWorld({
@@ -164,6 +172,7 @@ async function boot() {
   runtime = createOpenGameRuntime(scene, { physics, effectsLayer:skipOcclusionLayer });
   movement = createPlayerMovement(runtime,crowd,freeAt,physics.clearOfProps);
   driving = createDriving({
+    riderWeight:()=>looks.current.weightKg,
     movement, life, street, lineClear, groundAt:physics.floorAt,
     roadDistance: p => realMap ? city.nearestRoad(p).distance :
       Math.min(Math.abs(p.x-nearbyRoad(p.x)),Math.abs(p.z-nearbyRoad(p.z))),
@@ -175,7 +184,7 @@ async function boot() {
   sightBoxes = city.colliders.map(b => new THREE.Box3(new THREE.Vector3(b.minX,0,b.minZ), new THREE.Vector3(b.maxX,b.height || 36,b.maxZ)));
   rider = scooters.rider;
   mapLandmarks.push(...(city.streetscape?.entrances??[]).map(p=>({...p,interior:true,type:'landmark',
-    description:'Walk-in shop. Stop by the entrance and press B to go inside.'})));
+    description:'可进入的沿街小店，到门前停稳后按 B 进店。'})));
 
   composer = new EffectComposer(renderer);
   renderPass=new RenderPass(scene, camera);
@@ -200,8 +209,8 @@ async function boot() {
     menu: localMenu[region.id],
     routeDistance: (from, to) => routeLength(roadRoute(from, to)),
     notify: (text, meta = {}) => {
-      if (state?.mode !== 'playing') return;
-      notify(meta.type === 'customer' ? 'Customer' : meta.type === 'merchant' ? 'Restaurant' : 'Qinghe Dispatch', text, 4);
+      if (state?.mode !== 'playing'||phone?.isOpen) return;
+      notify(meta.type === 'customer' ? '顾客消息' : meta.type === 'merchant' ? '商家消息' : '青禾快送', text, 4);
       playChime(meta.type === 'customer' ? [660, 550] : [440, 660]);
     },
   });
@@ -215,6 +224,7 @@ async function boot() {
   streetPlay = createStreetPlay({ scene, rider, street, freeAt, lineClear, clearInput, notify, runtime, movement, crowd,profile:looks.current,
     floorAt: (x,z) => physics.floorAt(x,z)+.008, voices,
     onMountChange: resetSuspension,
+    carryingMedicine:()=>journal?.hasMedicine,carryingUmbrella:()=>journal?.hasUmbrella,
     record: outcome => dispatch.recordStreetEvent(outcome), orders: () => dispatch.state.orders, selectedOrder: order });
   tour=createTour({scene, city, region, physics, streetPlay, renderer, english, crowd, dispatch, clearInput, notify, voices,
     chime:playChime, entryVisible:lineClear, transition:changeSpace,markers:[routeLine,marker]});
@@ -227,11 +237,20 @@ async function boot() {
     }});
   ({cars,fight}=action);
   fitting=createFittingRoom({renderer,environment:()=>scene.environment,store:looks,english,
+    saveWarning:()=>{
+      const warning='浏览器未能保存造型。关闭页面后，新导入的面容可能无法恢复。';
+      if(state.mode==='intro'){
+        $('storage-warning').hidden=false;
+        $('storage-warning').textContent=warning;
+      }else notify('造型存储空间不足',warning,6);
+    },
     apply(profile) {
+      $('storage-warning').hidden=true;
+      street.updateTeammates();
       const standing=createCharacter({role:'player',profile});
       const seated=createCharacter({role:'player',seated:true,profile});
       streetPlay.redress(standing);rider.redress(seated);
-      if(!looks.apply(profile))notify('Look applied','Available this session only.',3);
+      if(!looks.apply(profile))notify('造型已穿上','当前浏览器未允许本地保存，本次游玩仍可使用。',3);
       if(!streetPlay.onFoot)resetSuspension();
       motion.reset();follow.reset();
     },
@@ -240,9 +259,36 @@ async function boot() {
       if(returnToRide)resume();
       returnToRide=false;
     }});
+  storyScene=createStoryScene({scene,physics,english});
+  journal=createJournal({english,places,city:region.id,voices,notify,context:storyContext,photo:storyPhoto,chime:playChime,
+    travelSeconds:(a,b)=>routeLength(roadRoute(places[a],places[b]))/5,
+    log:(from,text,pay)=>dispatch.storyEvent(from,text,state.time,pay),
+    respond:()=>tour.respond(state.time),
+    broadcast:(ending,listen)=>phone.broadcast(ending,listen),
+    start(){reset(true);closePhone();journal.board();},
+    sync(){
+      state.waypoint=state.arrivalView=null;
+      state.cruise=false;
+      updateTarget();refreshPath();updateUI();
+    },
+    freeze(open){
+      if(phone.isOpen)closePhone();
+      clearInput();state.cruise=false;state.speed=0;
+      lastFrame=performance.now();simulation.reset();
+      if(open){
+        visitTime=state.time;
+        $('toast').classList.remove('show');
+        if(motorGain)motorGain.gain.setTargetAtTime(0,audioContext.currentTime,.05);
+        if(windGain)windGain.gain.setTargetAtTime(0,audioContext.currentTime,.05);
+      }else updateUI();
+    }});
+  shell=createShell({mode:()=>state?.mode,resume,pause,ready:()=>!fitting.active&&!journal.open&&!phone.isOpen&&!streetPlay.active,
+    phone:()=>openPhone(),map:()=>openPhone('map')});
   reset(false);
   window.addEventListener('pagehide', event => {
+    journal.save();
     if (!event.persisted) {
+      storyScene.dispose();
       voices.dispose();
       fitting.dispose();
       phone.destroy();
@@ -265,11 +311,12 @@ async function boot() {
   $('start-button').disabled = false;
   $('explore-button').disabled = false;
   $('studio-start').disabled=false;
-  $('start-button').innerHTML = 'Start a shift <span>↗</span>';
+  $('start-button').textContent = '开始接单';
   requestAnimationFrame(frame);
 }
 
 function reset(play = true, explore = false) {
+  journal.reset();storyScene.reset();
   tour?.reset(state); firstPerson=false;
   voices.reset();
   if(play)voices.unlock();
@@ -314,7 +361,7 @@ function reset(play = true, explore = false) {
   phone.setOpen(false); document.body.classList.remove('has-phone');
   if (play && explore) {
     dispatch.toggleOnline(0); streetPlay.stand();
-    notify(region.title, 'G for your scooter · X to take a car · Z beside another courier’s scooter.',5);
+    notify(region.city,region.title,2.2);
   }
   if (!streetProps) streetProps = createStreetProps({scene, physics, city, freeAt, crowd});
   if (!incidents) incidents = createIncidents({scene, physics, city, crowd, street, freeAt, streetProps,
@@ -324,12 +371,11 @@ function reset(play = true, explore = false) {
   updateTarget(); updateUI();
   if (play && !explore) {
     openPhone('offers');
-    notify('Qinghe Dispatch · Online', 'Pick an offer on your phone to start your shift.', 4);
   }
 }
 function order() { return dispatch.selectedOrder(); }
 function targetFor(item) { return item ? places[item.status === 'delivering' ? item.customerId : item.restaurantId] : null; }
-function target() { return state.waypoint || targetFor(order()); }
+function target() { return state.waypoint || (state.mode!=='intro'&&journal?.point()) || targetFor(order()); }
 function distanceTo(place) { return place ? Math.hypot(state.x - place.x, state.z - place.z) : 0; }
 function routeLength(points) { return points.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) : 0), 0); }
 function obstacles() { return staticObstacles; }
@@ -345,23 +391,24 @@ function closePhone() {
 }
 function phoneAction(action, id) {
   if (action === 'close') { closePhone(); return { ok: true }; }
-  if (state.mode !== 'playing') return { ok: false, reason: 'Resume the game first.' };
+  if (state.mode !== 'playing') return { ok: false, reason: '请先继续游戏' };
   let result = { ok: true };
   if (action === 'waypoint') {
     const landmark = mapLandmarks.find(p => p.id === id) ?? places[id];
-    if (!landmark) return {ok:false,reason:'Landmark unavailable.'};
+    if (!landmark) return {ok:false,reason:'找不到该地标'};
     // The mapped church point is inside the nave. The public street southeast
     // of its porch gives the rider a view of the tower from across the road.
     const church = landmark.id === 'shamian-christ-church';
     const approach = church ? {x:-288.26,z:15.60} : landmark;
     const point = realMap && !landmark.interior && !places[id] ? city.nearestRoad(approach) : landmark;
-    if (!point || !roadRoute(state,point).length) { notify('District map','Return to a street and try the route again.'); return {ok:false,reason:'No route found.'}; }
+    if (!point || !roadRoute(state,point).length) { notify('街区地图','从这里暂时找不到通路，回到道路后再试。'); return {ok:false,reason:'暂无可达路线'}; }
+    journal.untrack();
     state.waypoint = {...landmark,x:point.x,z:point.z,
       arrivalView:church ? {x:landmark.x,z:landmark.z,y:6.4} : null};
     state.arrivalView = null; state.cruise = false;
     closePhone(); updateTarget();
     if (!streetPlay.onFoot && !cars.active) toggleCruise();
-    notify('District map', 'Follow the route to ' + landmark.name + '.');
+    notify('街区地图', '已标出前往' + landmark.name + '附近的路线。');
   }
   if (action === 'cancelWaypoint') { state.waypoint=null; state.cruise=false; }
   if (action === 'accept') {
@@ -372,12 +419,13 @@ function phoneAction(action, id) {
   if (action === 'select') { result = dispatch.select(id); if (result.ok) state.waypoint=null; state.cruise = false; }
   if (action === 'navigate') {
     result = dispatch.select(id);
-    if (result.ok) { state.waypoint=null; state.cruise=false; updateTarget(); closePhone(); toggleCruise(); }
+    if (result.ok) { journal.untrack(); state.waypoint=null; state.cruise=false; updateTarget(); closePhone(); toggleCruise(); }
   }
   if (action === 'interact') { dispatch.select(id); result = interact(id); }
   if (action === 'toggleOnline') result = dispatch.toggleOnline(state.time);
   if (action === 'markRead') result = dispatch.markMessageRead(id);
-  if (result && !result.ok) notify('Qinghe Dispatch', result.reason || 'That action is unavailable.');
+  if(result.ok&&(action==='accept'||action==='select'))journal.untrack();
+  if (result && !result.ok) notify('青禾快送', result.reason || '暂时无法执行这一步。');
   updateTarget(); updateUI();
   return result;
 }
@@ -454,41 +502,41 @@ function roadRoute(from, to) {
 }
 
 function makeMarker() {
-  marker = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.03, 40), new THREE.MeshBasicMaterial({ color: '#f6bb72', side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15;
-  marker.add(ring);
-  const pin = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshStandardMaterial({ color: '#ffe1a4', emissive: '#ef9f43', emissiveIntensity: 0.5, metalness: 0.2, roughness: 0.4 }));
-  pin.position.y = 3.25; marker.add(pin);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.9, 6), new THREE.MeshBasicMaterial({ color: '#ffd18d', transparent: true, opacity: 0.5 }));
-  pole.position.y = 1.7; marker.add(pole);
-  markerSprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
-  markerSprite.scale.set(5.8, 1.45, 1); markerSprite.position.y = 4.5; marker.add(markerSprite);
-  scene.add(marker);
-  routeLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: '#f4bb75', dashSize: 2, gapSize: 2, transparent: true, opacity: 0.7 }));
+  // One small projected destination pin above the entrance. Fade out on
+  // approach so the point of interest and the actual hand-off stay clear.
+  marker=new THREE.Group();
+  const sprite=document.createElement('canvas');
+  sprite.width=128;sprite.height=128;
+  const c=sprite.getContext('2d');
+  c.fillStyle='#ffd188';c.strokeStyle='#192934';c.lineWidth=6;
+  c.beginPath();c.moveTo(64,116);c.bezierCurveTo(60,107,23,77,23,49);
+  c.arc(64,49,41,Math.PI,2*Math.PI);
+  c.bezierCurveTo(105,77,68,107,64,116);c.fill();c.stroke();
+  c.fillStyle='#17232c';c.beginPath();c.arc(64,49,16,0,2*Math.PI);c.fill();
+  const texture=new THREE.CanvasTexture(sprite);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  markerSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,
+    depthTest:false,toneMapped:false,fog:false}));
+  markerSprite.position.y=3.8;markerSprite.renderOrder=20;
+  marker.add(markerSprite);scene.add(marker);
+  routeLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({
+    color:'#ffc472',dashSize:1.45,gapSize:1.1,transparent:true,opacity:.54}));
   scene.add(routeLine);
 }
 function updateTarget() {
-  const place = target();
-  marker.visible = !!place;
-  if (!place) { path = []; routeLine.visible = false; routeTimer = 0; return; }
-  marker.position.set(place.x, 0, place.z);
-  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 128;
-  const c = canvas.getContext('2d');
-  c.fillStyle = 'rgba(23,44,48,0.88)'; c.beginPath(); c.roundRect(8, 12, 496, 104, 12); c.fill();
-  c.strokeStyle = '#e7bd83'; c.lineWidth = 2; c.stroke();
-  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff0d4';
-  const action = state.waypoint ? 'Visit' : order().status !== 'delivering' ? 'Pickup' : 'Drop-off';
-  c.font = '500 38px sans-serif'; c.fillText(action + ' · ' + place.name, 256, 66, 474);
-  markerSprite.material.map?.dispose();
-  markerSprite.material.map = new THREE.CanvasTexture(canvas); markerSprite.material.map.colorSpace = THREE.SRGBColorSpace;
-  markerSprite.material.needsUpdate = true;
-  routeTimer = 0;
-  if (state.cruise) state.autopath = roadRoute(state, place).slice(1);
+  const place=target();
+  marker.visible=!!place;
+  if(!place){path=[];routeLine.visible=false;routeTimer=0;return;}
+  marker.position.set(place.x,0,place.z);
+  routeTimer=0;
+  if(state.cruise)state.autopath=roadRoute(state,place).slice(1);
 }
 function refreshPath() {
   const place = target();
-  path = place ? roadRoute(state, place) : [];
+  // A walking approach can already be at the door even if a full scooter
+  // turn would require going back out to the road first.
+  const atDoor=place&&distanceTo(place)<=7&&lineClear(place);
+  path = atDoor?[{x:state.x,z:state.z},place]:place?roadRoute(state,place):[];
   routeLine.geometry.dispose();
   routeLine.geometry = new THREE.BufferGeometry().setFromPoints(path.map(p => new THREE.Vector3(p.x, 0.16, p.z)));
   routeLine.computeLineDistances();
@@ -527,16 +575,16 @@ function eligibleOrder(preferredId) {
   });
 }
 function interact(preferredId) {
-  if (state.mode !== 'playing' || streetPlay.active) return { ok: false, reason: 'Finish the conversation first.' };
+  if (state.mode !== 'playing' || streetPlay.active) return { ok: false, reason: '请先结束当前对话' };
   const item = eligibleOrder(preferredId);
   if (!item) {
-    if (tour.active) { tour.talk(state);return {ok:false,reason:'Approach the service point for your order.'}; }
-    const result = { ok: false, reason: 'Ride to the marked entrance for pickup or delivery.' };
-    notify('Follow your route', result.reason); return result;
+    if (tour.active) { tour.talk(state);return {ok:false,reason:'请走近对应订单的交接处。'}; }
+    const result = { ok: false, reason: '先骑到对应门口，再取餐或送达。' };
+    notify('顺着手机导航走', result.reason); return result;
   }
   if (Math.abs(state.speed) > 2.4) {
-    notify('Brake first', 'Release the throttle and brake with Space.');
-    return { ok: false, reason: 'Stop the scooter first.' };
+    notify('先停稳小车', '松开油门，按空格或刹车停下来。');
+    return { ok: false, reason: '请先停稳小车' };
   }
   state.cruise = false; state.speed = 0;
   dispatch.select(item.id);
@@ -547,18 +595,21 @@ function interact(preferredId) {
   }
   const result = dispatch.interact(targetFor(item).id, state.time);
   if (result.ok)voices.handoff(result.action,tour.active);
-  if (!result.ok) notify('Qinghe Dispatch', result.reason);
+  if (!result.ok) notify('青禾快送', result.reason);
   else if (result.action === 'pickup') {
-    playChime([440, 660]); notify('Pickup confirmed', 'Meal packed. Follow the route to the customer.');
+    playChime([440, 660]); notify('核对取餐码 · 已装箱', '餐品已取到，按手机地址送给顾客。');
   } else if (result.action === 'delivered') {
     shiftRecord.delivered(result.earned);
-    playChime([523, 659, 784]); notify('Delivered', 'Payment received. Check your phone for another order.', 5);
-  } else if (result.action === 'waiting') notify('Checked in', 'The kitchen is working on it. Your phone will let you know when the meal is ready.');
+    playChime([523, 659, 784]); notify('配送完成', '收入已入账，手机里可以查看新的订单。', 5);
+  } else if (result.action === 'waiting') notify('已到店', '商家正在备餐，做好后手机会通知你。');
   updateTarget(); updateUI();
   return result;
 }
 function switchTask() {
   const orders = dispatch.state.orders;
+  if(state.mode==='playing'&&orders.length&&journal.point()){
+    journal.untrack();state.cruise=false;updateTarget();refreshPath();updateUI();return;
+  }
   if (state.mode !== 'playing' || orders.length < 2) return;
   const index = orders.findIndex(o => o.id === order()?.id);
   dispatch.select(orders[(index + 1) % orders.length].id);
@@ -575,9 +626,9 @@ function toggleCruise() {
   state.cruise = !state.cruise;
   state.autopath = state.cruise && target() ? roadRoute(state, target()).slice(1) : [];
   if (state.cruise && state.autopath.length === 0) {
-    state.cruise=false; notify('No route found','Return to the street, then try auto-ride again.',3); updateUI(); return;
+    state.cruise=false; notify('暂时没有通路','回到街上后再开启巡航。',3); updateUI(); return;
   }
-  if (state.cruise) notify('Auto-ride on', 'Following your route. Steer or accelerate to take control.', 3);
+  if (state.cruise) notify('导航巡航已开启', '沿路驶向当前订单。按方向或油门接管。', 3);
   updateUI();
 }
 function recover() {
@@ -588,7 +639,7 @@ function recover() {
     if (!incidents.ready) return;
     const spot=incidents.recover(movement);
     if (!spot) {
-      $('fall-detail').textContent='Waiting for a clear spot near the scooter.';
+      $('fall-detail').textContent='车旁暂时没有空位，等一下再扶车。';
       return;
     }
     state.x=spot.x; state.z=spot.z; state.heading=spot.heading;
@@ -598,7 +649,7 @@ function recover() {
     cameraPitch=0; cameraZoom=1;
     $('fall-screen').hidden=true; $('hud').hidden=false; $('hud').inert=false;
     routeTimer=0; updateTarget(); updateUI();
-    notify('Back on the scooter',order() ? 'Your delivery is still active. Press R to follow the route.' : 'The scooter is rideable. Restart the shift to restore all parts.',4);
+    notify('已扶起电动车',order() ? '订单仍在配送，按 R 可以继续巡航。' : '车还能骑。重新开始本班可恢复全部零件。',4);
     return;
   }
   if (streetPlay.onFoot && !streetPlay.toggleMount()) return;
@@ -611,13 +662,13 @@ function recover() {
     x = candidates[0].x; z = candidates[0].z;
   }
   const spot=movement.safeParking({x,z,heading:realMap && Number.isFinite(p.heading) ? p.heading : state.heading});
-  if (!spot) { notify('Street is busy','Wait for a clear spot, then try again.'); return; }
+  if (!spot) { notify('街口暂时有人','稍等一下，再把车扶回街道。'); return; }
   state.x = spot.x; state.z = spot.z; state.heading=spot.heading; state.speed = 0; state.cruise = false; state.bumpUntil = 0;
   crowd.setPlayer(state,false,null);
   physics.teleport('player',state);
   resetSuspension();
   clearInput(); orbit = 0;
-  notify('Scooter recovered', 'Back on the street and ready to ride.');
+  notify('小车扶好了', '回到附近的街道，继续出发。');
   routeTimer = 0;
 }
 
@@ -628,6 +679,7 @@ function clearInput() {
 }
 function pause() {
   if (!state || state.mode !== 'playing') return;
+  journal.reset();journal.save();
   closePhone(); state.mode = 'paused'; state.cruise = false; clearInput(); state.speed = 0;
   runtime.setPaused(true);
   phone.setPaused(true);
@@ -637,7 +689,7 @@ function pause() {
   if (windGain) windGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.1);
   $('studio-pause').disabled=incidents.active||fight.active||!!streetPlay.active||cars.active;
   $('pause-screen').hidden = false; updateUI();
-  $('shift-summary').textContent = 'Deliveries this shift: ' + dispatch.state.delivered + ' · ¥' + dispatch.state.money.toFixed(2);
+  shell.paused();
 }
 function resume() {
   if (state.mode !== 'paused') return;
@@ -658,25 +710,53 @@ function toggleNight() {
   sun.intensity = night ? 0.25 : 3.0;
   sun.color.set(night ? '#86a4db' : '#ffd4ad');
   renderer.toneMappingExposure = night ? 1.12 : 1.02;
-  notify(region.title, night ? 'Night has fallen. Watch for traffic and pedestrians.' : 'Back to the evening shift.', 3);
+  notify(region.title, night ? '入夜了，留意路口和行人。' : '傍晚的班次开始了。', 3);
 }
 function toggleShower() {
   // Jump only the weather cycle. Delivery deadlines and traffic keep their own time.
   const phase=(state.time+state.weatherOffset)%360;
   const rain=phase<180 || phase>=210;
   state.weatherOffset=(rain ? 185 : 210)-state.time;
-  notify(region.title, rain ? 'Rain is starting. Allow more room to brake.' : 'The shower is clearing.', 3);
+  notify(region.title, rain ? '开始下雨，给刹车多留点距离。' : '雨快停了，路面正在变干。', 3);
+}
+function storyContext(point) {
+  const distance=point?distanceTo(point):Infinity;
+  let framed=false;
+  if(distance<=7&&journal.stage==='photo'){
+    const dir=point.approach;
+    const x=point.front?.x??point.x-(dir?.x||0)*3;
+    const z=point.front?.z??point.z-(dir?.z||0)*3;
+    const p=new THREE.Vector3(x,3.1,z).project(camera);
+    framed=p.z>0&&p.z<1&&Math.abs(p.x)<.83&&Math.abs(p.y)<.9;
+  }
+  return {x:state.x,z:state.z,speed:state.speed,cruise:state.cruise,room:tour.stats(),framed,distance,navigating:!!(state.waypoint||order()),
+    clear:distance<=7&&lineClear(point),car:cars.active,foot:streetPlay.onFoot,
+    night,rain:life.weather.rain,blocked:!!(streetPlay.active||incidents.active||fight.active||phone.isOpen||state.mode!=='playing')};
+}
+function storyPhoto(){
+  const old=[marker.visible,routeLine.visible];
+  try {
+    marker.visible=routeLine.visible=false;
+    drawScene();
+    const frame=document.createElement('canvas');
+    const image=renderer.domElement;
+    frame.width=480;
+    frame.height=Math.round(480*image.height/image.width);
+    frame.getContext('2d').drawImage(image,0,0,frame.width,frame.height);
+    return frame.toDataURL('image/jpeg',.78);
+  }catch{return null;}
+  finally{[marker.visible,routeLine.visible]=old;}
 }
 function savePhoto() {
   const wasMarkerVisible = marker.visible, wasRouteVisible = routeLine.visible;
   marker.visible = false; routeLine.visible = false;
   drawScene();
   renderer.domElement.toBlob(blob => {
-    if (!blob) { notify('Photo', 'Could not save your photo. Try again.'); return; }
+    if (!blob) { notify('风景照片', '这次没有保存成功，请再试一次。'); return; }
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url; link.download = 'qinghe-coastal-view.png'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    notify('Photo', 'Photo saved.', 3);
+    notify('风景照片', '已保存这一刻的城市。', 3);
   }, 'image/png');
   marker.visible = wasMarkerVisible; routeLine.visible = wasRouteVisible;
 }
@@ -686,12 +766,12 @@ function toggleQuality() {
   else visualQuality=true;
   try {localStorage.setItem('courier.quality',graphicsName());}catch{}
   frameBudget.reset();resizeScene();labelQuality();
-  notify('Graphics',ultra?'Ultra detail · higher resolution and finer shadows.':
-    visualQuality?'High detail · adaptive resolution.':'Smooth · lighter effects.',3);
+  notify('画面设置',ultra?'极致画质 · 更高渲染精度和更细腻的阴影。':
+    visualQuality?'精细画质 · 自动平衡清晰度和帧率。':'流畅画质 · 降低特效开销。',3);
 }
 
 function update(dt) {
-  if (state.mode === 'paused') return;
+  if (state.mode === 'paused'||journal.open) return;
   crowd.beginFrame();
   waterfront?.update(state.time, dt, { night, rain: life.weather.rain });
   if (incidents.active) incidents.reserve();
@@ -711,6 +791,8 @@ function update(dt) {
   state.time += dt; dayClock += dt;
   if (state.time > toastUntil) $('toast').classList.remove('show');
   dispatch.tick(state.time, state);
+  journal.tick(dt);
+  if(journal.open)return;
   voices.update({state,street,crowd,night,rain:life.weather.rain,indoors:tour.active,
     phoneOpen:phone.isOpen,fighting:fight.active||incidents.active,driving:cars.active||!streetPlay.onFoot});
   if (tour.active) {
@@ -729,7 +811,7 @@ function update(dt) {
   const signature = (order()?.id || '') + ':' + (order()?.status || '');
   if (signature !== targetSignature) { targetSignature = signature; updateTarget(); }
   if (weatherName !== life.weather.name) {
-    if (weatherName && state.time > 5) notify('Weather', life.weather.name + '. Watch your speed.');
+    if (weatherName && state.time > 5) notify('街区天气', life.weather.name + '，留意路面和行车速度。');
     weatherName = life.weather.name;
   }
   if (cars.active) {
@@ -744,9 +826,9 @@ function update(dt) {
       $('hud').hidden=true; $('hud').inert=true; $('toast').classList.remove('show');
       $('fall-screen').hidden=false; $('fall-recover').disabled=true;
       const {reason,speed}=incidents.stats().crash.last;
-      const cause=reason==='skid' ? 'Wet road slide' : reason==='structure' ? 'Shelter or barrier hit' : 'Scooter down';
+      const cause=reason==='skid' ? '雨天侧滑' : reason==='structure' ? '撞上街边设施' : '碰撞倒地';
       $('fall-title').textContent=cause+' · '+Math.round(speed*3.6)+' km/h';
-      $('fall-detail').textContent=order() ? 'The delivery clock is running.' : 'You will get back on automatically in a few seconds.';
+      $('fall-detail').textContent=order() ? '订单仍在计时。' : '几秒后会自动扶车。';
       if (audioContext) {
         motorGain.gain.setTargetAtTime(0,audioContext.currentTime,.05);
         windGain.gain.setTargetAtTime(0,audioContext.currentTime,.12);
@@ -764,11 +846,8 @@ function update(dt) {
       const direction=Math.atan2(state.x-visited.arrivalView.x,state.z-visited.arrivalView.z);
       orbit = wrap(direction - state.heading);
     }
-    notify('Landmark reached',visited.name + (order() ? ' · Delivery route restored.' : ' · Step off and explore.'),5);
+    notify('已到地标附近',visited.name + (order() ? ' · 已恢复当前配送路线。' : ' · 可以下车逛逛。'),5);
   }
-  marker.children[1].position.y = 3.3 + Math.sin(state.time * 2.4) * 0.15;
-  marker.children[1].rotation.y = state.time * 0.6;
-  marker.children[0].rotation.z = state.time * 0.25;
   routeTimer -= dt;
   if (routeTimer <= 0) { refreshPath(); routeTimer = 0.7; }
   if (state.time - lastUI > 0.25 || lastUI > state.time) { updateUI(); lastUI = state.time; }
@@ -794,8 +873,8 @@ function ridingImpact(state, speedLoss, kind, hit) {
   feedback.impact(state,kind,Math.min(1,speedLoss/13),hit.side);
   if (incidents.collide(state,speedLoss,kind,hit)) return;
   if (state.time - state.collisionNotice <= 4 || speedLoss < 1.2) return;
-  if (kind === 'traffic') notify('Traffic ahead',state.cruise ? 'Auto-ride is yielding.' : 'Stop, then go around.',2.5);
-  else notify('Obstacle ahead', 'Brake and reverse, or press T to recover the scooter.', 3);
+  if (kind === 'traffic') notify('前面有人或车',state.cruise ? '巡航正在让行。' : '停稳再绕过去。',2.5);
+  else notify('街边障碍', '刹车后倒一点，或者按 T 扶回街道。', 3);
   state.collisionNotice=state.time;
 }
 
@@ -862,9 +941,13 @@ function updateCamera(dt) {
     const t = Math.sin(state.time * 0.135);
     const side = realMap ? 1 : -1;
     const h = state.heading, c = Math.cos(h), s = Math.sin(h);
-    const ax = side * (2.25 + t*.35), az = -2.36+t*.16;
-    camera.position.set(state.x + c*ax + s*az, 1.29 + t*.15, state.z - s*ax + c*az);
-    lookTarget.set(state.x + c*.69 + s*side*.57, 1.29, state.z - s*.69 + c*side*.57);
+    const ax = side * (2.06 + t*.19), az = -2.11+t*.15;
+    const y=1.32+(looks.current.heightCm-175)*.003;
+    camera.position.set(state.x + c*ax + s*az, y + t*.066, state.z - s*ax + c*az);
+    const narrow=camera.aspect<1;
+    const lateral=narrow ? .08 : Math.min(.71,.50*camera.aspect/1.6);
+    const depth=side*(narrow ? .12 : .55);
+    lookTarget.set(state.x+c*lateral+s*depth,narrow?y-.14:y,state.z-s*lateral+c*depth);
     runtime.clipCamera(tmp.set(state.x,1.42,state.z),camera.position);
     camera.lookAt(lookTarget);
     const lens=innerWidth/innerHeight<1.34?48:38;
@@ -873,6 +956,15 @@ function updateCamera(dt) {
     return;
   }
   const onFoot = streetPlay.onFoot;
+  const heightOffset=(looks.current.heightCm-175)*.01;
+  if(journal.quietSeconds>0&&!fight.active&&!streetPlay.active&&
+     storyScene.detailShot(camera,lookTarget,state,journal.quietSeconds)){
+    runtime.clipCamera(lookTarget,camera.position);
+    camera.lookAt(lookTarget);
+    marker.visible=routeLine.visible=false;
+    follow.reset();
+    return;
+  }
   const talking = streetPlay.dialogueShot(desiredCamera, lookTarget);
   if (onFoot && !wasOnFoot) { walkViewHeading = cameraAngle; orbit = 0; }
   if (wasTalking && !talking) { walkViewHeading = state.heading; orbit = 0; }
@@ -882,7 +974,7 @@ function updateCamera(dt) {
     follow.reset();
     const yaw=(onFoot?walkViewHeading:pose.heading)+orbit;
     cameraAngle+=wrap(yaw-cameraAngle)*(1-Math.exp(-18*dt));
-    camera.position.set(pose.x,pose.heave+1.61,pose.z);
+    camera.position.set(pose.x,pose.heave+1.61+heightOffset*(onFoot?1:.34),pose.z);
     if (!onFoot) {
       camera.position.x+=Math.sin(pose.heading)*.012;
       camera.position.z+=Math.cos(pose.heading)*.012;
@@ -901,9 +993,9 @@ function updateCamera(dt) {
     cameraAngle += wrap(desiredAngle - cameraAngle) * (1 - Math.exp(-6 * dt));
     const range = (fighting ? 4.05 : onFoot ? 3.65 : 4.65 + speed * 0.15) * cameraZoom;
     const height = 1.51 + ((fighting?1.11:onFoot ? 0.57 : 1.07) + (onFoot?0:speed*.022)) * cameraZoom + cameraPitch;
-    desiredCamera.set(pose.x + Math.sin(cameraAngle) * range, height, pose.z + Math.cos(cameraAngle) * range);
+    desiredCamera.set(pose.x + Math.sin(cameraAngle) * range, height+heightOffset*(onFoot?.7:.3), pose.z + Math.cos(cameraAngle) * range);
     const ahead = (onFoot ? 0.8 : 1.9) * cameraZoom * cameraZoom;
-    lookTarget.set(pose.x - Math.sin(cameraAngle) * ahead, onFoot ? 1.28 : 1.32, pose.z - Math.cos(cameraAngle) * ahead);
+    lookTarget.set(pose.x - Math.sin(cameraAngle) * ahead, onFoot ? 1.28+heightOffset*.72 : 1.32, pose.z - Math.cos(cameraAngle) * ahead);
     if(fighting) {
       lookTarget.y=fight.down?.74:1.07;
       desiredCamera.x+=Math.cos(cameraAngle)*1.04;
@@ -929,18 +1021,28 @@ function updateCamera(dt) {
   follow.place(camera,origin,desiredCamera,talking?'conversation':onFoot?'walk':'ride',dt,runtime.clipCamera);
   keepLensOutsidePeople(origin,camera.position,crowd.snapshot());
   camera.lookAt(lookTarget);
-  const dialogueLens=streetPlay.active?.phase==='clash'||camera.aspect<1.2?44:35;
+  const dialogueLens=streetPlay.active?.phase==='clash'||camera.aspect<1.2?44:31;
   camera.fov = THREE.MathUtils.damp(camera.fov, talking ? dialogueLens : onFoot ? 53 : 58 + speed * (steady?.12:.24), 5, dt);
   camera.updateProjectionMatrix();
   marker.visible = !talking && state.mode !== 'intro' && !!target();
   routeLine.visible = !talking && path.length > 0;
-  const markerDistance = camera.position.distanceTo(markerSprite.getWorldPosition(tmp));
-  const labelWidth = clamp(165 * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * markerDistance / innerHeight, 1.2, 6.5);
-  markerSprite.scale.set(labelWidth, labelWidth / 4, 1);
 }
 
 function drawScene() {
   const current=tour.scene ?? scene;
+  const intro=state.mode==='intro', speaking=streetPlay?.active?.phase==='dialogue';
+  portraitFill.intensity=intro?7.6:speaking?(night?1.85:2.8):0;
+  if(portraitFill.intensity){
+    portraitFill.position.copy(camera.position);
+    portraitFill.position.y+=.34;
+  }
+  const gap=distanceTo(target());
+  if(shell?.immersive||gap<6||tour.active)marker.visible=routeLine.visible=false;
+  if(marker.visible) {
+    const d=camera.position.distanceTo(markerSprite.getWorldPosition(tmp));
+    markerSprite.scale.setScalar(clamp(37*2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*d/innerHeight,.24,17));
+    markerSprite.material.opacity=THREE.MathUtils.smoothstep(gap,6,11);
+  }
   const dashboard=firstPerson&&!streetPlay.onFoot&&!incidents.active&&state.mode!=='intro';
   const near=dashboard?.32:firstPerson&&fight.pose&&!fight.down?.31:tour.active||firstPerson||incidents.active?.08:.19;
   if(camera.near!==near) {camera.near=near;camera.updateProjectionMatrix();}
@@ -956,6 +1058,7 @@ function drawScene() {
     streetLens.prepare({intro:state.mode==='intro',speaking:!!streetPlay.active,target:lookTarget,
       rain:life.weather.rain,night,indoor:tour.active,high:visualQuality});
     if (hiddenAvatar) hiddenAvatar.visible=false;
+    bloom.strength=streetPlay.active?.phase==='dialogue' ? .035 : night ? .155 : .088;
     if (visualQuality || innerWidth>=760) composer.render();
     else renderer.render(current,camera);
   } finally {
@@ -986,7 +1089,7 @@ function useDoor() {
   if(cars.active||fight.active)return false;
   if (state.mode!=='playing'||phone.isOpen||streetPlay.active||incidents.active) return false;
   const ok=tour.use(state);
-  if (!ok) notify('Building access','Stop by a pickup or delivery entrance and press B.',3);
+  if (!ok) notify('进入室内','到店铺或收餐楼宇的门前停稳，再按 B。',3);
   updateUI();return ok;
 }
 function updateSpaceUI() {
@@ -999,20 +1102,20 @@ function updateSpaceUI() {
   $('view-button').hidden=state.mode==='intro'||incidents.active;
   $('view-button').setAttribute('aria-pressed',String(firstPerson));
   if (!site || !available) return;
-  let action=site.type==='restaurant'?'Enter shop':'Enter building';
+  let action=site.type==='restaurant'?'进店':'进楼';
   if (tour.active) {
     const {area,floor}=tour.plan;
     const shop=area==='shop',flat=area==='flat';
-    action=tour.nearLift() ? flat?'Lift to lobby':'Take lift up' : 'Back outside';
+    action=tour.nearLift() ? flat?'乘电梯下楼':'乘电梯上楼' : '返回街道';
     const pending=order();
     const due=pending ? Math.ceil(pending.deadline-state.time) : 0;
-    const time=due>0?Math.floor(due/60)+':'+String(due%60).padStart(2,'0'):'Late';
+    const time=due>0?Math.floor(due/60)+':'+String(due%60).padStart(2,'0'):'已超时';
     $('room-name').textContent=site.name+(pending?'   ·   '+time:'');
     $('room-floor').textContent='0'+floor+'F';
     $('room-tip').textContent=shop?(pending?.restaurantId===site.id&&pending.status!=='delivering'?
-      'Walk to the counter · E to collect · F to talk':
-      'F to chat · B to head outside'):
-      flat?'Walk through the doorway · Lift behind you':'Reception on the left · Lift straight ahead';
+      '走到柜台按 E 取餐，按 F 交谈':
+      '走近店员按 F 交谈，按 B 返回街道'):
+      flat?'穿过单元门进屋，电梯在走廊尽头':'前台可交餐，直走到电梯前按 B 上楼';
   }
   $('door-action').textContent=action;
   $('door-name').textContent=tour.active?'':site.name;
@@ -1020,55 +1123,55 @@ function updateSpaceUI() {
 function updateUI() {
   updateMusic();
   const current = order(), place = target(), work = dispatch.state;
-  const statuses = { toRestaurant: 'Ride to the shop', waiting: 'Checked in · Preparing', ready: 'Ready for pickup', delivering: 'Deliver to customer' };
-  document.querySelector('.live-badge').textContent = work.online ? 'On duty' : 'Off duty';
-  $('mission-title').textContent = current?.title || (work.online ? 'Find your next order' : 'Taking a break');
-  $('mission-chapter').textContent = current ? 'Order ' + current.pickupCode : 'Qinghe Dispatch · ' + (work.online ? 'Online' : 'Off duty');
+  const statuses = { toRestaurant: '前往商家', waiting: '已到店 · 等待出餐', ready: '商家已出餐', delivering: '送往顾客' };
+  document.querySelector('.live-badge').textContent = work.online ? '营业中' : '休息中';
+  $('mission-title').textContent = current?.title || (work.online ? '等一份合适的订单' : '今天先歇一会儿');
+  $('mission-chapter').textContent = current ? '订单 ' + current.pickupCode : '青禾快送 · ' + (work.online ? '在线听单' : '休息中');
   $('mission-symbol').textContent = current?.status === 'delivering' ? '✓' : '↗';
-  $('mission-phase').textContent = current ? statuses[current.status] : 'Open your phone';
-  $('mission-place').textContent = place?.name || 'Browse offers';
-  $('mission-distance').textContent = place ? Math.ceil(routeLength(path) || distanceTo(place)) + ' m' : '';
-  $('mission-route').textContent = current ? places[current.restaurantId].name + ' → ' + places[current.customerId].name : 'Choose a route that suits you';
+  $('mission-phase').textContent = current ? statuses[current.status] : '打开骑手手机';
+  $('mission-place').textContent = place?.name || '查看附近订单';
+  const metres=distanceTo(place);
+  $('mission-distance').textContent = place ? Math.ceil(metres<=7&&lineClear(place)?metres:routeLength(path)||metres)+' m' : '';
+  $('mission-route').textContent = current ? places[current.restaurantId].name + ' → ' + places[current.customerId].name : '看路线、读备注，再决定接不接';
   $('mission-pay').textContent = current ? '¥' + Number(current.fee).toFixed(2) : '';
-  let note = 'Press P for offers, your map, and customer messages.';
+  let note = '按 P 打开手机。接单、地图和顾客消息都在里面。';
   if (current) {
     if (current.status === 'delivering') note = current.address + ' · ' + current.note;
-    else if (current.status === 'waiting') note = 'Kitchen estimate: ' + Math.max(0, Math.ceil(current.readyAt - state.time)) + ' s. Check your phone for another order nearby.';
-    else if (current.status === 'ready') note = 'Meal ready. Give the shop pickup code ' + current.pickupCode + ' and press E to collect.';
-    else note = 'Stop at the shop and press E to check in. Pickup code: ' + current.pickupCode + '.';
+    else if (current.status === 'waiting') note = '商家备餐中，预计 ' + Math.max(0, Math.ceil(current.readyAt - state.time)) + ' 秒后出餐。可以查看顺路单。';
+    else if (current.status === 'ready') note = '餐品已打包，向商家报取餐码 ' + current.pickupCode + '，按 E 确认取餐。';
+    else note = '到店后停稳，按 E 确认到店。取餐码 ' + current.pickupCode + '。';
   }
   $('mission-note').textContent = note;
   if (state.waypoint) {
-    $('mission-chapter').textContent = 'Free roam';
+    $('mission-chapter').textContent = '街区漫游';
     $('mission-title').textContent = state.waypoint.name;
-    $('mission-symbol').textContent = '◎'; $('mission-phase').textContent = 'Ride to the nearest street';
-    $('mission-place').textContent = region.city + ' · ' + region.title;
-    $('mission-route').textContent = state.waypoint.realLandmark ? 'Mapped landmark' : 'Game landmark';
+    $('mission-symbol').textContent = '◎'; $('mission-phase').textContent = '前往附近街口';
+    $('mission-place').textContent = state.waypoint.name;
+    $('mission-route').textContent = state.waypoint.realLandmark ? '真实地标' : '游戏地标';
     $('mission-pay').textContent = '';
-    $('mission-note').textContent = current ? 'Your delivery timer is running. Open Orders on your phone to resume the route.' : 'Press M to change or cancel your destination.';
+    $('mission-note').textContent = current ? '订单仍在计时。打开手机配送页可恢复送餐导航。' : '按 M 可以更换目的地或结束地标导航。';
   }
   $('delivery-timer').hidden = !current;
   if (current) {
     const seconds = Math.max(0, Math.ceil(current.deadline - state.time));
-    $('delivery-time').textContent = seconds ? String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0') : 'Late · Still deliverable';
+    $('delivery-time').textContent = seconds ? String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0') : '仍可送达';
     $('delivery-time-bar').style.width = clamp(seconds / current.deliverySeconds * 100, 0, 100) + '%';
     $('delivery-timer').classList.toggle('urgent', seconds < 30);
   }
   $('speed').textContent = String(Math.round(Math.abs(state.speed) * 3.6)).padStart(2, '0');
-  $('speed-bar').style.width = Math.min(100, Math.abs(state.speed) / 23 * 100) + '%';
-  $('ride-status').textContent = streetPlay.onFoot ? 'On foot · F to talk' : phone.isOpen ? 'Parked · Phone open' : state.cruise ? 'Auto-ride · Steer to take over' : state.speed < -0.4 ? 'Reversing' : Math.abs(state.speed) > 0.5 ? 'Riding · Watch the crossings' : 'P for phone · E at the door';
-  $('cruise-button').innerHTML = (state.cruise ? 'Take control' : 'Auto-ride') + ' <kbd>R</kbd>';
+  $('auto-signal').hidden=!state.cruise;
+  $('cruise-button').innerHTML = (state.cruise ? '接管驾驶' : '导航巡航') + ' <kbd>R</kbd>';
   $('cruise-button').classList.toggle('active', state.cruise);
   $('cash').textContent = '¥' + work.money.toFixed(2);
-  $('completed').textContent = 'Delivered: ' + work.delivered;
-  $('bag').textContent = 'Meals ' + work.orders.filter(o => o.status === 'delivering').length + ' / 2';
-  $('rating').textContent = 'Rating ' + Number(work.rating).toFixed(1);
-  $('task-switch').hidden = work.orders.length < 2;
+  $('completed').textContent = '已送达 ' + work.delivered + ' 单';
+  $('bag').textContent = '餐箱 ' + work.orders.filter(o => o.status === 'delivering').length + ' / 2';
+  $('rating').textContent = '服务评分 ' + Number(work.rating).toFixed(1);
+  $('task-switch').hidden = work.orders.length < (journal.point()?1:2);
   const eligible = eligibleOrder();
   $('interaction').hidden = !eligible || state.mode !== 'playing' || phone.isOpen;
   if (eligible) {
     const waiting = eligible.status === 'waiting';
-    $('interaction-text').textContent = Math.abs(state.speed) > 2.4 ? 'Brake to a stop' : eligible.status === 'delivering' ? 'Hand over meal' : eligible.status === 'ready' ? 'Confirm pickup' : waiting ? 'Preparing · ' + Math.max(0, Math.ceil(eligible.readyAt - state.time)) + 's' : 'Check in';
+    $('interaction-text').textContent = Math.abs(state.speed) > 2.4 ? '先刹车停稳' : eligible.status === 'delivering' ? '交付给顾客' : eligible.status === 'ready' ? '核对取餐码，取餐' : waiting ? '备餐中 · ' + Math.max(0, Math.ceil(eligible.readyAt - state.time)) + 's' : '确认到店';
     $('interaction-place').textContent = targetFor(eligible).name;
     // At a corner the assist may briefly slow to walking speed, then
     // accelerate toward the door. Offer the handoff once it has parked.
@@ -1079,20 +1182,21 @@ function updateUI() {
   $('clock').textContent = clock;
   const district = waterfront?.districtAt(state.x, state.z) || city.districtAt?.(state.x, state.z) || region.title;
   $('district').textContent = district + ' · ' + life.weather.name;
-  document.querySelector('#world-status span:last-child').textContent = realMap ? city.nearestRoad(state).road?.name || region.title : 'Qinghe Road closed · Detour in effect';
-  $('weather-status').textContent = state.signal?.phase === 'red' ? 'Red light · ' + Math.ceil(state.signal.secondsLeft) + 's'
-    : state.signal?.phase === 'amber' ? 'Amber light · Slow down'
-    : life.weather.name + ((life.weather.rain || 0) > 0.1 ? ' · Wet roads' : ' · Dry roads');
+  document.querySelector('#world-status span:last-child').textContent = realMap ? city.nearestRoad(state).road?.name || region.title : '青禾中路施工 · 导航已避让';
+  $('weather-status').textContent = state.signal?.phase === 'red' ? '前方红灯 · ' + Math.ceil(state.signal.secondsLeft) + 's'
+    : state.signal?.phase === 'amber' ? '前方黄灯 · 减速等候'
+    : life.weather.name + ((life.weather.rain || 0) > 0.1 ? ' · 路面湿滑' : ' · 路面干燥');
   const unread = work.messages.filter(m => !m.read).length;
   $('phone-badge').hidden = !unread; $('phone-badge').textContent = unread > 9 ? '9+' : unread;
-  $('phone-status').textContent = unread ? unread + ' unread' : work.offers.length ? work.offers.length + (work.offers.length === 1 ? ' offer' : ' offers') : 'Map & orders';
-  $('map-distance').textContent = place ? Math.ceil(distanceTo(place)) + ' m' : '';
+  $('phone-button').title='手机 · P'+(unread?'　'+unread+' 条新消息':'');
   // Avoid rebuilding the hidden inbox and forcing layout while moving.
   // openPhone performs a synchronous refresh before the next paint.
   if (phone.isOpen) phone.setData({ clock, battery: state.battery, online: work.online, money: work.money, delivered: work.delivered, rating: work.rating, offers: work.offers, orders: work.orders, messages: work.messages, completed: work.completed, selectedId: current?.id, now: state.time, placesById: places, speed: state.speed, weather: life.weather.name });
   streetPlay.refresh(state.mode === 'playing' && !incidents.active && !tour.active && !cars.active && !fight.active, phone.isOpen);
   updateSpaceUI();
   action.refresh();
+  journal.paint(state.mode==='playing'&&!phone.isOpen&&!streetPlay.active&&!fight.active&&!incidents.active);
+  shell.paint({state,place,current,story:!!journal.point(),room:tour.active,blocked:incidents.active||fight.active});
   const parkedVehicles=[
     ...scooters.stats(street.mobile).others.filter(b=>b.claimed),
     ...cars.stats().parked
@@ -1103,45 +1207,8 @@ function updateUI() {
 }
 
 function drawMap(parkedVehicles) {
-  const size = 360, scale = size / (CITY.max - CITY.min + 16), map = n => (n - CITY.min + 8) * scale;
-  const coords = realMap ? mapProjection(city.bounds,size) : {x:map,z:map};
-  if (realMap) { districtBase(mctx,region.data,size); }
-  else {
-  mctx.fillStyle = '#19333e'; mctx.fillRect(0, 0, size, size);
-  mctx.fillStyle = '#568d99'; mctx.fillRect(map(212), 0, size - map(212), size);
-  mctx.fillStyle = '#36515a';
-  for (const box of city.colliders) mctx.fillRect(map(box.minX), map(box.minZ), (box.maxX - box.minX) * scale, (box.maxZ - box.minZ) * scale);
-  mctx.strokeStyle = '#7e989b55'; mctx.lineWidth = 9;
-  for (const road of CITY.roads) {
-    mctx.beginPath(); mctx.moveTo(map(road), 0); mctx.lineTo(map(road), size); mctx.stroke();
-    mctx.beginPath(); mctx.moveTo(0, map(road)); mctx.lineTo(size, map(road)); mctx.stroke();
-  }
-  }
-  if (path.length) {
-    mctx.strokeStyle = '#f2be81'; mctx.lineWidth = 2.5; mctx.beginPath();
-    path.forEach((p, i) => i ? mctx.lineTo(coords.x(p.x), coords.z(p.z)) : mctx.moveTo(coords.x(p.x), coords.z(p.z))); mctx.stroke();
-  }
-  for (const place of [...city.locations, ...mapLandmarks]) {
-    mctx.fillStyle = place.id === target()?.id ? '#ffc58c' : place.type === 'restaurant' ? '#dba77e' : '#97bdb0';
-    mctx.beginPath(); mctx.arc(coords.x(place.x), coords.z(place.z), place.id === target()?.id ? 5 : 2.5, 0, Math.PI * 2); mctx.fill();
-  }
-  for (const closure of life.closures) {
-    mctx.fillStyle = '#f29366'; mctx.fillRect(map(closure.minX), map(closure.minZ), Math.max(5, (closure.maxX - closure.minX) * scale), Math.max(5, (closure.maxZ - closure.minZ) * scale));
-  }
-  for (const actor of street.actors) {
-    mctx.fillStyle = '#b3e4de'; mctx.beginPath(); mctx.arc(coords.x(actor.x), coords.z(actor.z), 1.8, 0, Math.PI * 2); mctx.fill();
-  }
-  for (const vehicle of parkedVehicles) {
-    mctx.strokeStyle=vehicle.id==='home'?'#ffad5c':vehicle.variant?'#b7ecd4':'#82dbff';mctx.lineWidth=2;
-    mctx.strokeRect(coords.x(vehicle.x)-4,coords.z(vehicle.z)-4,8,8);
-  }
-  if (streetPlay.parked) {
-    const p = streetPlay.parked; mctx.strokeStyle = '#ffe4a6'; mctx.lineWidth = 2;
-    mctx.strokeRect(coords.x(p.x) - 3, coords.z(p.z) - 3, 6, 6);
-  }
-  mctx.save(); mctx.translate(coords.x(state.x), coords.z(state.z)); mctx.rotate(-state.heading);
-  mctx.shadowColor = '#fff9e0'; mctx.shadowBlur = 7;
-  mctx.fillStyle = '#fff6db'; mctx.beginPath(); mctx.moveTo(0, -8); mctx.lineTo(-5, 5); mctx.lineTo(0, 2); mctx.lineTo(5, 5); mctx.closePath(); mctx.fill(); mctx.restore();
+  radar({state,foot:streetPlay.onFoot&&!cars.active,heading:state.heading,path,target:target(),
+    parked:[streetPlay.parked,...parkedVehicles],closures:life.closures});
 }
 
 function updateMusic() {
@@ -1155,10 +1222,10 @@ function updateMusic() {
 }
 function updatePreferences(){
   $('stability-button').setAttribute('aria-pressed',String(steady));
-  $('steady-state').textContent=steady?'On':'Off';
+  $('steady-state').textContent=steady?'开启':'关闭';
   $('voice-button').setAttribute('aria-pressed',String(voices.enabled));
-  $('voice-label').textContent=voices.enabled?'Voices on':'Voices off';
-  $('voice-button').title=voices.enabled?'Mute NPC voices':'Unmute NPC voices';
+  $('voice-label').textContent=voices.enabled?'开启':'关闭';
+  $('voice-button').title=voices.enabled?'关闭人物语音':'开启人物语音';
 }
 function initAudio() {
   if (audioContext) return;
@@ -1180,9 +1247,9 @@ function toggleAudio() {
     initAudio(); audioOn = !audioOn;
     audioOn ? audioContext.resume() : audioContext.suspend();
     $('audio-button').setAttribute('aria-pressed', String(audioOn));
-    $('audio-button').setAttribute('aria-label', audioOn ? 'Mute city sounds' : 'Enable city sounds');
-    $('audio-button').innerHTML = '♫ <span>' + (audioOn ? 'Sound on' : 'Sound off') + '</span>';
-  } catch { notify('Audio unavailable', 'You can keep playing.'); }
+    $('audio-button').setAttribute('aria-label', audioOn ? '关闭城市音效' : '开启城市音效');
+    $('audio-button').innerHTML = '城市音效 <span>' + (audioOn ? '开启' : '关闭') + '</span>';
+  } catch { notify('音效暂不可用', '继续骑行，画面和任务不受影响。'); }
 }
 function playChime(notes) {
   if (!audioOn || !audioContext) return;
@@ -1206,7 +1273,7 @@ function exposePlaytest() {
       fallen:incidents.active, canRecover:incidents.ready,
       inCar:cars.active,car:cars.variant,combat:fight.active,knockedDown:fight.down,scooter:scooters.id,
       reputation:streetPlay.reputation,
-      interior:tour.stats(), firstPerson, entrance:tour.active?null:tour.door(state)?.id ?? null,
+      interior:tour.stats(), story:journal.stats(), firstPerson, entrance:tour.active?null:tour.door(state)?.id ?? null,
       order: item ? {id:item.id,status:item.status,restaurantId:item.restaurantId,customerId:item.customerId} : null,
       offers: dispatch.state.offers.map(o => ({id:o.id,title:o.title})),
       target: destination ? {id:destination.id,name:destination.name,x:destination.x,z:destination.z} : null,
@@ -1304,10 +1371,9 @@ function editLook() {
 }
 function wireInput() {
   $('studio-start').addEventListener('click',editLook);
-  $('resume-button').before($('studio-pause'));
   $('studio-pause').addEventListener('click',editLook);
   $('audio-button').before($('voice-button'));
-  $('resume-button').before($('stability-button'));
+  $('preferences').append($('stability-button'));
   $('stability-button').addEventListener('click',()=>{
     steady=!steady;
     try {localStorage.setItem('courier.steady',steady?'on':'off');}catch{}
@@ -1320,16 +1386,20 @@ function wireInput() {
   });
   $('on-air').addEventListener('click',()=>{
     if (cars.active && Math.abs(state.speed)>2.4) {
-      notify('Tide Music','K to pause, L to skip. Park to open your phone.',3);
+      notify('潮汐音乐','按 K 暂停，L 切歌。停稳汽车后可打开手机。',3);
     } else openPhone('music');
   });
   const actions=document.createElement('div');
   actions.id='context-actions';
-  actions.append($('interaction'),$('door-button'),$('talk-prompt'),$('use-bike'),$('use-car'));
+  actions.append($('story-action'),$('interaction'),$('door-button'),$('talk-prompt'),$('use-bike'),$('use-car'));
   $('hud').append(actions);
+  shell.connect(actions);
   document.querySelector('.top-actions').prepend($('view-button'));
   document.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
+    if(journal.keypress(event))return;
+    if(shell.key(event))return;
+    if(event.target.closest?.('input[type=search], input[type=text], textarea, [contenteditable=true]'))return;
     if(fitting.active || event.target.closest?.('#fitting-room'))return;
     if (key==='i'&&!phone.isOpen&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!$('map-credits').open){
       event.preventDefault();editLook();return;
@@ -1350,6 +1420,12 @@ function wireInput() {
         const buttons = [...$('street-options').querySelectorAll('button')];
         event.preventDefault(); buttons[(buttons.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
       }
+      return;
+    }
+    if(state.mode==='playing'&&!fight.active&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&
+       (key==='j'||key==='h'&&!phone.isOpen)) {
+      event.preventDefault();
+      if(!event.repeat)key==='j'?journal.board():journal.act();
       return;
     }
     if(phone.isOpen&&!['escape','m','p','k','l'].includes(key))return;
@@ -1494,6 +1570,16 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
+  if(journal.open){
+    if(journal.visitLine&&tour.active){
+      visitTime+=Math.min(.1,wallDt);
+      tour.conversation(camera,lookTarget,journal.visitLine,visitTime);
+      hiddenAvatar=streetPlay.avatar;
+      renderer.info.reset();drawScene();
+      hiddenAvatar=null;
+    }
+    lastFrame=now;requestAnimationFrame(frame);return;
+  }
   const dt = state.mode === 'paused' ? 0 : Math.min(.08,wallDt);
   lastFrame = now;
   if (state.mode === 'playing' && !phone.isOpen && frameBudget.update(wallDt)) resizeScene();
@@ -1503,6 +1589,8 @@ function frame(now) {
   const pulse = runtime.tick(dt,{player:state,camera,mounted:state.mode === 'playing' && !streetPlay.onFoot && !incidents.active,rain:life.weather.rain});
   if (!steady) runtime.afterCamera(camera,pulse);
   const rain = life.weather.rain || 0;
+  storyScene.update({stage:state.mode==='playing'?journal.stage:null,point:journal.scenePoint,time:state.time,
+    dt,player:state,night,rain,indoors:tour.active,frequency:journal.frequency});
   rider.headlight.intensity=night?5.8:.7+rain*1.15;
   const focus=!tour.active && motion.root?motion.view:state;
   city.streetscape?.update({night,rain,time:state.time,x:focus.x,z:focus.z,
@@ -1520,7 +1608,7 @@ function frame(now) {
   perf.frames++; perf.seconds += Math.min(1, wallDt);
   if (perf.seconds > 2) {
     perf.fps = Math.round(perf.frames / perf.seconds);
-    $('quality-button').title = 'High · Ultra · Smooth';
+    $('quality-button').title = '精细 · 极致 · 流畅';
     $('world').dataset.fps = String(perf.fps);
     $('world').dataset.drawCalls = String(renderer.info.render.calls);
     $('world').dataset.triangles = String(renderer.info.render.triangles);
@@ -1529,9 +1617,9 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.addEventListener('error', event => {
-  $('error-screen').hidden = false; $('error-message').textContent = event.message || 'Please reload the game.';
+  $('error-screen').hidden = false; $('error-message').textContent = event.message || '请重新加载页面。';
 });
 boot().catch(error => {
   console.error(error); $('error-screen').hidden = false;
-  $('error-message').textContent = 'The game could not initialize. ' + error.message;
+  $('error-message').textContent = '游戏初始化失败。' + error.message;
 });

@@ -229,7 +229,6 @@ export function createStreetAction(options) {
     document.body.classList.toggle('in-car',cars.active);
     document.body.classList.toggle('in-fight',fight.active);
     if(cars.active){
-      $('ride-status').textContent=carNames[cars.variant]+say(' · 手动驾驶',' · Manual drive');
       $('mount-label').textContent=say('下车','Get out');
     }
   }

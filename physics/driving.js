@@ -81,11 +81,12 @@ export function createDriving({
   street,
   lineClear,
   onImpact,
+  riderWeight=()=>70,
 }) {
   const scooter = createScooterPhysics();
   function reset(state) {
     scooter.reset();
-    scooter.step(1 / 60, { x: state.x, z: state.z, heading: state.heading, groundAt });
+    scooter.step(1 / 60, { x: state.x, z: state.z, heading: state.heading, groundAt, riderKg:riderWeight() });
   }
   function update(state, dt, { keys, touches, phoneOpen, destination, load }) {
     const input = command(keys, touches, phoneOpen);
@@ -108,6 +109,7 @@ export function createDriving({
       brake: input.brake,
       grip,
       load,
+      riderKg:riderWeight(),
       cruise: state.cruise,
       groundAt,
     });
@@ -160,7 +162,7 @@ export function createDriving({
   function propContact(state, impulse, side, load) {
     // Kinematic actors push dynamic bodies unidirectionally in Rapier. Feed
     // back the measured impulse once, in N·s / kg, without reversing the bike.
-    const lost = Math.min(Math.abs(state.speed) * 0.42, impulse / scooterMass(load));
+    const lost = Math.min(Math.abs(state.speed) * 0.42, impulse / scooterMass(load,riderWeight()));
     state.speed -= Math.sign(state.speed) * lost;
     scooter.impact(Math.min(6, Math.sqrt(impulse) * 0.72), side);
   }

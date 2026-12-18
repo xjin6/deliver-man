@@ -66,7 +66,7 @@ for (const map of [
       }
     }
     if (data.id === 'guangzhou') {
-      const church = district.root.getObjectByName('Shamian Christ Church');
+      const church = district.root.getObjectByName('基督教沙面会堂');
       assert.equal(
         church?.userData.osmId,
         'way/509641361',

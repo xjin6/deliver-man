@@ -12,7 +12,8 @@ Deliver Man follows a fictional courier through three real neighborhoods and one
 | Walking and running | Carnegie Mellon University Graphics Lab Motion Capture Database, funded by NSF EIA-0196217. The game uses adapted motion from subject 16. [Motion credits and terms](character-motion/NOTICE.md) |
 | Collision and visual feedback | Modules adapted from nexu-io/OpenGame and OpenDCAI/GameFactory-3A, under Apache 2.0. [Notices, licenses and modifications](opengame-runtime/NOTICES.txt) |
 | 3D rendering | Three.js, copyright its authors, under the [MIT License](licenses/Three-MIT.txt). |
-| Character dialogue | Original scripted lines synthesized locally with Kokoro voices. [Voice credits](speech/CREDITS.md) |
+| QH-07 and residents | A fitted avatar supplied by the creator, with 48 fictional resident portraits. [Portraits and offline MediaPipe credits](portraits/CREDITS.md) |
+| Character dialogue | Original Chinese lines and three radio shows synthesized locally with Qwen3-TTS. [Voice credits](speech/CREDITS.md) |
 | Tide Music | Three original instrumental recordings composed and synthesized for the game. |
 | Exterior and interior surfaces | [Poly Haven](https://polyhaven.com/license) scans under CC0 1.0. [Street materials](streetscape/CREDITS.md) and [indoor materials](interior-art/CREDITS.md) list the artists and sources. |
 | Real-time physics | [Rapier 3D](https://github.com/dimforge/rapier) from Dimforge, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The game includes the WebAssembly module and license. |

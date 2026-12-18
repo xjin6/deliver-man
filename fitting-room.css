@@ -1,12 +1,3 @@
-#studio-start,#studio-pause{
-  border:1px solid #c2d7d463;color:#f4f4e8;background:#123039ba;border-radius:4px;
-  font-size:13px;font-weight:560;white-space:nowrap;padding:11px 16px;
-}
-#studio-start:hover,#studio-pause:hover{background:#315358;border-color:#bbe3d8}
-#studio-pause{display:block;margin:14px auto 4px}
-#studio-pause kbd{margin-left:8px}
-#studio-pause:disabled{display:none}
-#studio-start svg {width:16px;height:16px;vertical-align:middle;margin:-3px 7px 0 0;fill:none;stroke:#f7c180;stroke-width:1.7;stroke-linejoin:round}
 #fitting-room::backdrop{background:none}
 #fitting-room{
   --linen:#f2ecdf;--brass:#f6bb72;--soft:#a4b7b8;--line:#dff5f321;
@@ -34,6 +25,24 @@ body:has(#fitting-room[open])>:not(#fitting-room,#world,#error-screen){visibilit
 .studio-panel-top,.studio-step,.studio-swatches>div:first-child,#studio-slots,.studio-submit{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .studio-panel h3 {font-size:clamp(23px,2vw,32px);font-weight:580;line-height:1.15;margin:8px 0 0}
 .studio-panel-top small{color:var(--soft)}
+.studio-portraits{display:flex;gap:8px;margin-top:15px}
+#fitting-room .studio-portraits button{flex:1;display:flex;align-items:center;justify-content:center;margin:0;padding:10px;white-space:nowrap}
+.studio-portraits+nav{margin-top:10px}
+.studio-portraits #studio-personal small{margin:0}
+.scan-bank,.scan-line{display:flex;gap:7px;align-items:center}
+.scan-bank{margin-block:15px 10px}
+.scan-bank button{flex:1;display:grid;gap:3px}
+.scan-bank small{font:11px ui-monospace,monospace;opacity:.69}
+.scan-line{padding-block:10px;border-bottom:1px solid #d9ebe819}
+.scan-line strong{font-weight:500;font-size:13px;margin-right:auto}
+#fitting-room #scan-browse{background:#f7c377;width:100%;color:#1e2d31;font-weight:620}
+.photo-box p{margin:0 0 10px;line-height:1.74;font-size:13px;color:#c4d0ce}
+#fitting-room #scan-delete{margin:4px 0 10px;color:#ffbeaa;border:0;padding-left:0}
+.photo-box .scan-note{font-size:12px;color:#a6bcb9;margin-top:14px}
+#scan-status{display:block;font-size:13px;margin-top:9px;color:#ffd08b;line-height:1.55}
+#fitting-room[aria-busy=true] button:not(#studio-cancel){opacity:.52;cursor:progress}
+#fitting-room .studio-portraits #studio-personal{margin-top:0}
+@media(max-height:680px),(max-width:775px){.studio-portraits{margin-top:6px}#fitting-room .studio-portraits button{padding:5px 8px;font-size:12px}}
 #fitting-room #studio-random{font-size:12px;color:var(--brass);white-space:nowrap}
 .studio-panel nav{display:flex;margin-top:clamp(18px,3.5vh,40px);gap:3px;padding:4px;background:#0a191f91;border-radius:9px}
 #fitting-room nav button{flex:1;border-color:transparent;color:#b3c4c5}
@@ -67,7 +76,6 @@ body:has(#fitting-room[open])>:not(#fitting-room,#world,#error-screen){visibilit
 #fitting-room #studio-apply{flex:1;background:var(--brass);border-color:transparent;color:#172b2d;font-weight:680}
 #fitting-room #studio-reset{border-color:transparent;color:#bbcbc9}
 #studio-message{font-size:11px;height:21px;line-height:21px;color:#f1c58b;text-align:right}
-@media(max-width:1000px){.start-actions{flex-wrap:wrap}#studio-start{padding:10px 12px}}
 @media(max-width:775px){
   #fitting-room[open]{grid-template-columns:1fr;grid-template-rows:45% minmax(0,1fr)}
   .studio-name{top:12px;left:15px;gap:7px}.studio-name h2{font-size:15px}.studio-name small{display:none}.studio-name i{font-size:18px;width:28px;height:28px}
@@ -81,3 +89,52 @@ body:has(#fitting-room[open])>:not(#fitting-room,#world,#error-screen){visibilit
   #fitting-room .studio-submit button{font-size:12px;padding:9px 14px}
 }
 @media(max-height:720px){.studio-panel-top small{display:none}.studio-panel nav{margin-top:12px}#studio-controls{padding-top:12px}.studio-base{padding-top:8px}#studio-slots{padding-bottom:8px}}
+#fitting-room #studio-personal{
+  display:flex;align-items:center;gap:9px;color:#ffdaaa;font-weight:600;flex-shrink:0;
+  background:#f4bc7610;border-color:#f4bc7642;margin-top:clamp(10px,2.6vh,22px);
+}
+#studio-personal svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round}
+#studio-personal small{margin-left:auto;font-size:11px;font-weight:450;color:var(--soft)}
+#fitting-room #studio-personal:hover{background:#f4bc7622}
+#studio-personal+nav{margin-top:11px}
+@media(max-width:775px),(max-height:720px){
+  #fitting-room #studio-personal{margin-top:6px;padding:5px 10px;font-size:12px}
+#fitting-room #studio-personal+nav{margin-top:6px}
+}
+
+/* The rider stands next to a scale projected from the preview camera. */
+#fitting-room{--brass:#ffc371;--linen:#fff7e9;--soft:#a2b0b2}
+.studio-name h2{font-size:20px;letter-spacing:.16em;font-weight:620}
+.studio-name:before{content:'';width:3px;height:19px;margin-top:10px;background:var(--brass)}
+.studio-panel{background:linear-gradient(140deg,#203138,#121d23 58%,#111b20)}
+.studio-panel h3{margin:0;font-size:clamp(20px,2.2vw,30px)}
+.studio-panel nav{border-bottom:1px solid var(--line);gap:4px;border-radius:0;padding:0;background:none}
+#fitting-room .studio-panel nav button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:14px 0;font-size:14px;white-space:nowrap}
+#fitting-room .studio-panel nav button[aria-pressed=true]{background:none;color:var(--brass);border-color:var(--brass)}
+.studio-step{margin:2px 0 12px}
+.studio-swatches{margin:15px 0 19px}
+.fit-presets{display:flex;gap:6px;justify-content:space-between}
+#fitting-room .fit-presets button{font-size:12px;padding:10px 6px;flex:1}
+#fitting-room .fit-presets button[aria-pressed=true]{background:#e6b06113;color:var(--brass);border-color:#e6b06180}
+#fitting-room .studio-grid{margin-top:12px}
+#fitting-room .studio-grid button{font-size:12px}
+.fit-range{display:grid;grid-template-columns:1fr auto;gap:13px;align-items:baseline;margin-top:25px}
+.fit-range input{grid-column:1/-1;width:100%;accent-color:var(--brass);cursor:ew-resize}
+.fit-range span,.body-spec>span{font-size:13px;color:#c5d2d0}
+.fit-range output{font-size:19px;color:var(--brass);font-weight:570;font-variant-numeric:tabular-nums}
+.body-spec{padding:21px 0;margin:25px 0 15px;border-top:1px solid var(--line)}
+#body-stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px}
+#body-stats small{display:block;color:var(--soft);font-size:12px;margin-bottom:4px}
+#body-stats strong{font-size:19px;font-weight:600}
+#body-stats em{font:11px system-ui;color:var(--soft)}
+#fitting-room #body-reset{font-size:12px;color:var(--soft);padding:8px 11px}
+#height-scale{position:absolute;left:18%;width:1px;background:#eff9f53b;pointer-events:none}
+#height-scale i{width:7px;height:1px;background:#e1eee85c;position:absolute;left:0;color:#dae6e4c2;font:11px/0 ui-monospace,monospace;text-indent:25px}
+#height-scale i:not(:empty){width:18px}
+#height-readout{position:absolute;right:0;white-space:nowrap;transform:translateY(50%);background:#10262ab0;color:#ffd187;padding:6px 10px;border-radius:3px 0 0 3px;font:600 13px ui-monospace,monospace}
+#height-readout:after{content:'';height:1px;position:absolute;top:50%;width:26vw;background:linear-gradient(90deg,#ffd187aa,transparent);left:100%}
+@media(max-width:900px){#height-scale{left:24%}.studio-panel .studio-submit{gap:3px}}
+@media(max-height:700px),(max-width:775px){
+  #fitting-room .studio-panel nav button{font-size:12px;padding:9px 0}
+  #fitting-room .studio-step{margin:0 0 5px}
+}

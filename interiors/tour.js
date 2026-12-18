@@ -6,6 +6,7 @@ import { furnish } from './furnishings.js';
 import { roomLife } from './life.js';
 import { createRoomCombat } from './combat.js';
 import { createCharacter } from '../character-model.js';
+import { xiaohuaCharacterOptions } from '../story/scene.js';
 import { createCasting } from '../cast.js';
 import { createTakeoutBag } from '../encounter-props.js';
 
@@ -95,7 +96,8 @@ export function createTour({scene:outside,city,region,physics,streetPlay,rendere
       const identity=casting.choose(key,p.role,p);
       // The street counter, every apartment and every customer have
       // independent identities even if they share a furniture plan.
-      const model=actorPool.get(key)??createCharacter({role:p.role,...identity});
+      const hua=place.id==='c1'&&upper&&i===0;
+      const model=actorPool.get(key)??createCharacter(hua?xiaohuaCharacterOptions():{role:p.role,...identity});
       actorPool.delete(key);
       actorPool.set(key,model);
       if(actorPool.size>10) {
@@ -107,7 +109,7 @@ export function createTour({scene:outside,city,region,physics,streetPlay,rendere
       model.group.rotation.set(0,p.yaw,0);
       model.secondaryMotion?.reset();
       scene.add(model.group);
-      room.people.push({...p,model});
+      room.people.push({...p,name:hua?say('小花','Hua'):p.name,model});
     });
     stride.set(0,0);
     streetPlay.secondaryMotion?.reset();
@@ -186,7 +188,7 @@ export function createTour({scene:outside,city,region,physics,streetPlay,rendere
       say('门口的车是你的吧？外面车多，路上慢一点。','Is that your scooter outside? Take care in the traffic.');
     p.talkUntil=talkingUntil=state.time+(item&&item.status!=='delivering'?4.5:2.55);
     player.heading=angle(p.x-player.x,p.z-player.z);
-    voices?.indoors(p.role,item&&item.status!=='delivering'?item.pickupCode:null);
+    voices?.indoors(p.role,item&&item.status!=='delivering'?item.pickupCode:null,room.people.indexOf(p));
     notify(room.place.name,line,3);
   }
   function update(state,dt,{keys,touches,locked,heading,fight}) {
@@ -216,7 +218,7 @@ export function createTour({scene:outside,city,region,physics,streetPlay,rendere
     player.x=p.x;player.z=p.z;
     player.speed=fight?.pose?.speed||stride.length();
     combat.crowd.set('player',player);
-    const action=player.speed>.045?'walk':now<talkingUntil?'talk':'idle';
+    const action=player.speed>.045?'walk':'idle';
     streetPlay.animatePedestrian(player,now,dt,action,action==='walk'?Math.min(1.3,player.speed/1.65):1,ground,fight?.pose);
     room.people.forEach((obj,index)=>{
       const c=obj.control;
@@ -227,19 +229,20 @@ export function createTour({scene:outside,city,region,physics,streetPlay,rendere
       rotation.y+=wrap(yaw-rotation.y)*(1-Math.exp(-dt*(c?24:4)));
       const talk=!room.fighting && (now<obj.talkUntil || (index===0 && now<talkingUntil) || (looking && (now+index*4)%7<1.74));
       obj.model.update(now+index*.673,{motion:c?.speed>.04?'walk':talk?'talk':'idle',
-        intensity:talk?.85:.6,speed:c?.speed??0,fight:c?.pose});
+        intensity:talk?.85:.6,speed:c?.speed??0,fight:c?.pose,articulation:!room.fighting?voices?.mouth?.('indoor-'+index):null});
     });
     parcel.visible=plan.area==='shop' && dispatch.state.orders.some(o=>o.restaurantId===room.place.id && o.status!=='delivering' && now>=o.readyAt);
   }
   function cameraShot(camera,heading,pitch,zoom,first,dt,displayed=player) {
     const {x,z}=displayed;
     const shoulder=.33;
+    const stature=((streetPlay.avatar.userData?.measurements?.heightCm??175)-175)*.01;
     forward.set(-Math.sin(heading),0,-Math.cos(heading));
-    focus.set(x,room.down?.63:1.51,z);
+    focus.set(x,room.down?.63:1.51+stature*.8,z);
     view.copy(focus).addScaledVector(forward,-(room.fighting?2.87:2.29)*zoom);
     view.x+=Math.cos(heading)*shoulder;
     view.z-=Math.sin(heading)*shoulder;
-    view.y=(room.fighting?2.43:1.97)+clamp(pitch,-.69,.89);
+    view.y=(room.fighting?2.43:1.97+stature*.73)+clamp(pitch,-.69,.89);
     room.physics.clip(focus,view);
     if(room.down && focus.distanceTo(view)<1.49)
       view.set(x+.04,2.85,z+.11);
@@ -248,7 +251,7 @@ export function createTour({scene:outside,city,region,physics,streetPlay,rendere
     const close=!room.down&&(first||room.retracted);
     streetPlay.avatar.visible=!close||room.fighting;
     if(close) {
-      camera.position.set(x,1.635,z).addScaledVector(forward,room.fighting?-.11:0);
+      camera.position.set(x,1.635+stature,z).addScaledVector(forward,room.fighting?-.11:0);
       focus.copy(camera.position).addScaledVector(forward,3);
       focus.y-=clamp(pitch+(room.fighting?.67:.22),-1.42,3.4);
     } else {
@@ -268,6 +271,21 @@ export function createTour({scene:outside,city,region,physics,streetPlay,rendere
     room.shell.update(night,rain);
     room.life.update(time,dt,night);
   }
+  // Give the speaker a close shot while the rest of the room, order
+  // clocks and input stay frozen. Use the same rig and audio as gameplay.
+  function conversation(camera,target,line,time) {
+    if(!room||room.place.id!=='c1'||room.plan.area!=='flat')return;
+    const actor=room.people[0],model=actor.model;
+    const head=(model.measurements?.heightCm??162)/100-.128;
+    const offset=camera.aspect>1.3 ? .27 : 0;
+    camera.position.set(actor.x-.5,head+.045,actor.z+1.44);
+    target.set(actor.x+offset,head-(offset ? .098 : .22),actor.z);
+    camera.fov=camera.aspect>1.3?30:45;
+    camera.lookAt(target);camera.updateProjectionMatrix();
+    model.group.rotation.y=Math.PI-.27;
+    const articulation=voices.mouth(line);
+    model.update(time,{motion:articulation?'talk':'idle',articulation,intensity:.7,speed:0});
+  }
   function stats() {
     if (!room) return null;
     const {place,plan}=room;
@@ -282,6 +300,6 @@ export function createTour({scene:outside,city,region,physics,streetPlay,rendere
   return {combat,get active(){return !!room;},get scene(){return room?.scene;},get plan(){return room?.plan;},
     get place(){return room?.place;},get player(){return player;},get visits(){return visits;},
     get liftTrips(){return liftTrips;},nearLift:liftReady,door,atCounter,eligible,use,exit,update,talk,stats,dispose,
-    reset(state){if(room)exit(state);visits=liftTrips=0;},cameraShot,render,
+    reset(state){if(room)exit(state);visits=liftTrips=0;},cameraShot,render,conversation,
     respond(time){talkingUntil=time+1.25;}};
 }

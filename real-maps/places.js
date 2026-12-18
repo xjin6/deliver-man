@@ -2,16 +2,16 @@ import { distance, projectSegment } from './navigation.js';
 
 export const characterOfDistrict = {
   beijing: {
-    shops: ['Jinsong Noodles', 'Locust Tree Tea', 'Corner Pastries'],
-    homes: ['Redbrick West Gate', 'Green Lane Gate', 'Neighborhood Desk', 'Locust Tree Court'],
+    shops: ['劲松街坊面馆', '槐荫茶铺', '街角点心房'],
+    homes: ['红砖院西门', '绿荫里门岗', '街坊服务站', '槐树院门口'],
   },
   shanghai: {
-    shops: ['New Village Noodles', 'Osmanthus Tearoom', 'New Village Bakery'],
-    homes: ['Red Tile Lane', 'Plane Tree Court', 'Village Desk', 'Osmanthus Court'],
+    shops: ['新村汤面馆', '桂花茶室', '新村面包房'],
+    homes: ['红瓦里弄口', '梧桐院门岗', '新村服务站', '桂花小院'],
   },
   guangzhou: {
-    shops: ['Banyan Wonton Noodles', 'Shamian Herbal Tea', 'Riverbank Bakery'],
-    homes: ['Garden Apartments', 'Shade Lane Gate', 'Riverside Desk', 'Banyan Court'],
+    shops: ['榕荫云吞面', '沙面凉茶铺', '江畔饼屋'],
+    homes: ['花园公寓门岗', '树荫里门口', '滨江服务站', '榕树院门口'],
   },
 };
 
@@ -132,7 +132,7 @@ function vergeSites(network, index, footprints) {
 export function placeServices(data, footprints, network, index) {
   const style = characterOfDistrict[data.id];
   const candidates = [...facadeSites(footprints, network, index), ...vergeSites(network, index, footprints)];
-  if (candidates.length < 7) throw Error('This district has too few clear handoff points.');
+  if (candidates.length < 7) throw Error('这个地图范围缺少七处安全的街边交接点。');
   // Pick distinct frontages reachable from the same road network. Prefer a short
   // first order, then distribute the other stops over the playable district.
   const selected = [];
@@ -158,7 +158,7 @@ export function placeServices(data, footprints, network, index) {
       .filter((e) => e.spacing >= 14)
       .sort((a, b) => a.score - b.score);
     const site = list[0]?.site;
-    if (!site) throw Error('There is not enough room for separate pickup and drop-off stops.');
+    if (!site) throw Error('这个街区无法分开安排全部取送点。');
     const p = {
       ...site,
       id,
@@ -211,7 +211,7 @@ export function streetActivity(locations, network, index) {
       return {
         id,
         name,
-        placeName: place.name + ' curbside',
+        placeName: place.name + '街沿',
         x: actor.x,
         z: actor.z,
         bikeX: bike.x,
@@ -244,12 +244,12 @@ export function streetActivity(locations, network, index) {
         const found = berth(anchor, plus(anchor, t, 3.0), plus(anchor, t, -1.9));
         if (found) return found;
       }
-    throw Error('No clear parking spot for the other courier.');
+    throw Error('未找到安全的同行停车位。');
   }
   const first = locations[0],
     tea = locations[1],
     last = locations[4];
-  const couriers = [makeCourier(first, 'rider-market', 'Jun'), makeCourier(last, 'rider-bay', 'Hai')];
+  const couriers = [makeCourier(first, 'rider-market', '阿峻'), makeCourier(last, 'rider-bay', '小海')];
   const walkerPaths = [];
   for (const place of locations) {
     for (const [out, along, end] of [

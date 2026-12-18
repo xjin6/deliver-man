@@ -141,7 +141,7 @@ test('Guangzhou loggia bench seats block their full rendered length while the ce
       assert.equal(d.freeAt(tip.x, tip.z, 0.025), false, 'a character can enter a seat end');
     }
   }
-  const group = d.root.getObjectByName('Banyan Arcade'),
+  const group = d.root.getObjectByName('榕荫长廊'),
     a = group.localToWorld(new THREE.Vector3(-2, 0, 0.4)),
     b = group.localToWorld(new THREE.Vector3(2, 0, 0.4));
   assert.ok(d.clearSegment(a, b, 0.31), 'the bench colliders spill into the aisle in front');
@@ -149,7 +149,7 @@ test('Guangzhou loggia bench seats block their full rendered length while the ce
 
 test('pedestrians can enter the three visible Shamian Church porch arches but not the masonry or nave', () => {
   const { district: d, movement } = setup('guangzhou');
-  const model = d.root.getObjectByName('Shamian Christ Church');
+  const model = d.root.getObjectByName('基督教沙面会堂');
   const ring = model.userData.horizontalControls.map(([x, z]) => new THREE.Vector3(x, 0, z));
   const mid = (a, b) => a.clone().lerp(b, 0.5);
   const centre = mid(mid(ring[3], ring[4]), mid(ring[2], ring[5]));

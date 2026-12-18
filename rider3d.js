@@ -261,7 +261,12 @@ export function createRider({ parked = false, livery = 'home', profile } = {}) {
     rod([side * 0.26, 0.98, 0.37], [side * 0.26, 0.98, 0.95], 0.018, m.chrome);
   }
   for (const z of [0.4, 0.64, 0.93]) rod([-0.27, 0.98, z], [0.27, 0.98, z], 0.016, m.chrome);
-  box([0.606, 0.53, 0.53], [0, 1.265, 0.67], m.orange);
+  // The insulated case is a first-contact surface on a low-side, not
+  // rigid frame trim. Keep the actual shell out of the static merge so a
+  // ground strike at its lower corner can deform it independently.
+  const cargo=box([0.606, 0.53, 0.53], [0, 1.265, 0.67], m.orange);
+  cargo.name='scooter-cargo-case';
+  cargo.userData.crumple=true;
   box([0.625, 0.048, 0.548], [0, 1.545, 0.67], m.orangeEdge);
   box([0.599, 0.035, 0.522], [0, 1.568, 0.67], m.orange);
   box([0.614, 0.015, 0.54], [0, 1.489, 0.67], m.black);
@@ -305,9 +310,9 @@ export function createRider({ parked = false, livery = 'home', profile } = {}) {
       label.setLineDash([]);
       label.fillStyle = '#fff6dd'; label.textAlign = 'center';
       label.font = '900 italic 65px "PingFang SC", "Microsoft YaHei", sans-serif';
-      const badge={home:'ALLEY DELIVERY',bay:'BAY EXPRESS',market:'RUSH',loop:'FLASH'};
+      const badge={home:'青 禾 快 送',bay:'海 湾 速 递',market:'飞 驰 配 送',loop:'闪 送 骑 手'};
       label.fillText(badge[livery], 256, 120, 442);
-      label.font = '700 24px sans-serif'; label.fillText(accent ? 'EXPRESS  /  '+livery.toUpperCase() : 'QINGHE  /  01', 256, 169);
+      label.font = '700 24px sans-serif'; label.fillText(accent ? 'EXPRESS  /  '+livery.toUpperCase() : 'ALLEY DELIVERY  /  01', 256, 169);
       label.fillRect(62, 196, 388, 7);
       for(let i=0;i<8500;i++) {
         const a=Math.sin(i*53.71),b=Math.cos(i*139.04);

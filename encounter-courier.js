@@ -72,8 +72,8 @@ export function createCourierRun(root, teaShop, variant, district = null, crowd 
   if (!run) return null;
   const shopStop = run.pickup;
   const sideStand = { x: 0, z: 0 };
-  const actor = { id: 'rider-loop', name: 'Chuan', role: 'courier', locationId: null,
-    placeName: teaShop.name + ' curbside', x: 0, z: 0, mounted: true };
+  const actor = { id: 'rider-loop', name: '阿川', role: 'courier', locationId: null,
+    placeName: teaShop.name + '街沿', x: 0, z: 0, mounted: true };
   const bikeId='rider-loop-bike';
   let travelled, nextStop, speed, direction, yaw, departAt, readyAt, flagged, flagReady, rig, seated, taken;
   function reset() {

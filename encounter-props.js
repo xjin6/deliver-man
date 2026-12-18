@@ -67,7 +67,7 @@ function placard(text, background, width, height, x, y, z) {
     ctx.fillStyle = background; ctx.fillRect(0, 0, 512, 144);
     ctx.fillStyle = '#fff3d6'; ctx.fillRect(17, 15, 7, 114);
     ctx.font = '650 84px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 271, 76, 434);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 271, 76);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     signTextures.set(key, new THREE.MeshStandardMaterial({ map, roughness: .67 }));
@@ -120,7 +120,7 @@ export function createPickupShelf(placeId) {
     }
     for (let i = 0; i < 4; i++) shape('box', i % 2 ? '#c1a17f' : '#d7bd99', -.25, .32 + i * .028, 0, .42, .025, .27);
   });
-  const sign = placard('COURIER PICKUP', accent, .69, .16, 0, .745, -.284);
+  const sign = placard('骑手取餐', accent, .69, .16, 0, .745, -.284);
   if (sign) group.add(sign);
   return group;
 }
@@ -145,7 +145,7 @@ export function createGateDesk() {
       shape('cylinder', '#4b5b58', x, .756, .095, .077, .035, .077, 'metal');
     }
   });
-  const sign = placard('VISITOR CHECK-IN', '#344c49', .58, .151, -.045, .81, -.224);
+  const sign = placard('访客登记', '#344c49', .58, .151, -.045, .81, -.224);
   if (sign) desk.add(sign);
   return desk;
 }

@@ -71,6 +71,30 @@ test('dialogue replaces ambient audio, pauses without overlapping and releases d
   assert.equal(context.state,'closed');
 });
 
+test('street dialogue follows decoded syllables, including rests, handovers and pause',async()=>{
+  const samples=Float32Array.from({length:24000},(_,i)=>i>5000&&i<13000?.4*Math.sin(i*2*Math.PI*265/24000):0);
+  const {voices,nodes,context}=setup(async()=>({sampleRate:24000,duration:1,getChannelData:()=>samples}));
+  voices.dialogue({actorId:'guard',role:'guard',phase:'dialogue',line:clips.talk1.text});
+  await flush();
+  const at=nodes[0].at;
+  assert.equal(voices.mouth('guard').open,0);
+  context.currentTime=at+.32;
+  assert.ok(voices.mouth('guard').open>.8);
+  assert.equal(voices.mouth('clerk'),null);
+  voices.setPaused(true);
+  assert.equal(voices.mouth('guard'),null);
+  voices.setPaused(false);
+  context.currentTime=at+.78;
+  assert.equal(voices.mouth('guard').open,0);
+  voices.dialogue(null);
+  assert.equal(voices.mouth('guard'),null);
+  voices.indoors('clerk','3027',1);await flush();
+  context.currentTime=nodes[1].at+.32;
+  assert.ok(voices.mouth('indoor-1').open>.8);
+  assert.equal(voices.mouth('indoor-0'),null);
+  voices.dispose();
+});
+
 test('an interrupted decode never speaks after a scene change',async()=>{
   const resolvers=[];
   const {voices,nodes}=setup(()=>new Promise(done=>resolvers.push(done)));

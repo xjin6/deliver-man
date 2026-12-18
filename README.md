@@ -2,21 +2,39 @@
 
 A bowl of noodles is ready in Beijing. The customer is waiting at the gate, and the rider next to you thinks you took their parking spot. Your shift just started.
 
-**[Download the game](https://github.com/xjin6/deliver-man/releases/latest/download/deliver-man.html)** and open `deliver-man.html` in a desktop browser to play offline. Bring a keyboard and mouse. [Watch the courier on foot](media/on-foot.mp4).
+**[Download the game](https://github.com/xjin6/deliver-man/releases/latest/download/deliver-man.html)** and open `deliver-man.html` in a recent desktop version of Chrome or Edge. Bring a keyboard and mouse. The current game uses Chinese menus and spoken Mandarin. The controls and guide below are in English.
 
-![A courier stops on Shamian South Street in front of Shamian Christ Church, Guangzhou.](media/shamian-ride.png)
+![QH-07 waiting on a scooter in Jinsong.](media/rider.jpg)
+
+The first menu offers a delivery shift, neighborhood stories, free roam and the rider studio, in that order. Click the district name under the title to change cities. Press **Tab** for quick actions and **U** to hide or restore the street display.
+
+## Last Frequency
+
+Choose **Stories** in the district menu or press **J** on the road. You can also stop outside the noodle shop between orders and press **H**. The owner has a forgotten recorder. Listen closely and decide whether to follow two clicks on the tape or talk to a guard.
+
+Across four chapters you get to find the owner, choose what belongs on air, tune a receiver to **97.3 FM** and ride a pair of nighttime sound checks. Pick the opening voice of the first neighborhood show. Each ending adds a different one-minute episode to **Tide Music**.
+
+Four side stories are open from the start. Take a sealed prescription upstairs to Hua, calm a lost cat, take three street photographs for your journal or find an umbrella for a guard on a rainy day. The medicine clock starts at pickup. Enter with **B**, walk to the lift, press **B** again and approach Hua to hand over the bag with **H**. Get there in time and she can co-host the show. If you run late, meet the guard outside instead.
+
+Reading the journal or a story conversation pauses the clock. Switching routes keeps the clock running for both medicine and meal orders. **Q** returns to food delivery. Your progress, unlocked shows and photo album stay in this browser by district. Replaying lets you try a different ending without collecting the same reward twice.
 
 ## Make the rider yours
 
-Open **Rider studio** from the district menu or press **I** during a shift. Pick a build, a face and a haircut. Adjust the jaw, cheeks, nose and lips, then try a jacket, trousers, shoes and a helmet. Drag to turn, scroll to zoom and switch between walking and riding to check the fit. Your helmet goes on automatically when you ride.
+QH-07, the starting rider, is modeled on the game's creator. Open **Rider studio** from the district menu or press **I** during a shift. Pick a build, adjust height and weight independently, choose a face and haircut, then try a jacket, trousers, shoes and a helmet. Drag to turn, scroll to zoom and switch between walking and riding to check the fit. Your helmet goes on automatically when you ride.
 
-Use **+** beside any of the three saved looks to store an outfit. Select a number to recall it and choose **Wear this look** to apply it. Your looks stay in this browser. **Esc** discards unapplied changes.
+Choose the photo option beside QH-07 and select one of three slots. Use one to three clear images of the same person, including an unobstructed front view. Only use your own photos or photos you have permission to use. Turn the rider to inspect the fit. Pick a teammate to give the face to Jun near the noodle shop or Hai at the free roam starting point. Select the gold button to apply your changes, or press **Esc** to cancel. The face is a game approximation. Photos are processed on your device and only the fitted result is saved in your browser.
+
+![Courier, guard, shopkeeper and residents in matching before and after views.](media/people.jpg)
+
+Use **+** beside any of the three saved looks to store an outfit. Select a number to recall it and use the gold button to wear it. Your looks stay in this browser.
 
 Try **Graphics · Ultra** for higher resolution, finer shadows and more detailed people nearby. Walk past a shop window and watch the view change as you move. At night, look for the light in the apartments above the shops.
 
 ## Your phone and music
 
-Press **P** to open the phone. Tap **Home**, click the bar at the bottom or press the **Home** key to switch between Dispatch, the map, your inbox and **Tide Music**. In free roam the phone opens on the home screen. During a shift it starts with nearby offers.
+Press **P** to open the phone. Tap **Home**, click the bar at the bottom or press the **Home** key to switch between Dispatch, the map, your inbox, Stories and **Tide Music**. In free roam the phone opens on the home screen. During a shift it starts with nearby offers.
+
+Search **Tide Music** by song or artist, or pick a genre. Click an available track to stream it, or use **+** to queue it for this session. Searches go to [Audius](https://audius.co). The community catalog and playback rights vary by uploader and region. You can play the game, listen to the original songs and hear unlocked radio shows offline.
 
 Pick one of three original instrumentals or add an audio file from your computer. Local tracks stay on your device for this session. Put the phone away to ride with music. **K** plays or pauses it and **L** skips to the next track. Pause the game and your music pauses too.
 
@@ -76,6 +94,8 @@ You can also take a whole ride off duty. Switch to night, find a landmark, or us
 | **Shift** / **Space** | Accelerate or run / brake the scooter |
 | **G** | Get off when stopped, or get back on beside your scooter |
 | **I** | Open Rider studio |
+| **U** / **Tab** | Toggle the street display / open quick actions |
+| **J** / **H** | Open the journal / interact with a story |
 | **Left click** / **Hold right button** | Punch on foot / guard |
 | **X** | Take a nearby car or get out after stopping |
 | **Z** | Take a courier scooter or switch back to another parked scooter |

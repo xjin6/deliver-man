@@ -17,11 +17,10 @@ from shapely.ops import unary_union
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-ENGLISH_NAMES = json.loads((HERE / 'english-names.json').read_text(encoding='utf-8'))
 REGIONS = {
-    'beijing': ('Beijing', 'Jinsong', 'beijing', (116.44765, 39.88295, 116.45495, 39.88645)),
-    'shanghai': ('Shanghai', 'Caoyang First Village', 'shanghai', (121.39945, 31.23910, 121.4052, 31.2438)),
-    'guangzhou': ('Guangzhou', 'Shamian', 'guangdong', (113.2343, 23.10765, 113.2442, 23.1113)),
+    'beijing': ('北京', '劲松北社区', 'beijing', (116.44765, 39.88295, 116.45495, 39.88645)),
+    'shanghai': ('上海', '曹杨一村', 'shanghai', (121.39945, 31.23910, 121.4052, 31.2438)),
+    'guangzhou': ('广州', '荔湾沙面', 'guangdong', (113.2343, 23.10765, 113.2442, 23.1113)),
 }
 ROAD_WIDTH = {'motorway': 13, 'trunk': 13, 'primary': 13, 'secondary': 10, 'tertiary': 8,
               'residential': 6, 'unclassified': 5, 'pedestrian': 4.5, 'service': 3.8,
@@ -216,11 +215,6 @@ def build(region, pbf, snapshot_date=None):
                 width=width_m,depth=depth_m,buildings=buildings,roads=segments,
                 water=water,parks=parks,islands=islands,credit='© OpenStreetMap contributors · ODbL 1.0',
                 sourceUrl=source_url,observationDate=snapshot.isoformat(),license='https://opendatacommons.org/licenses/odbl/1-0/')
-    for theme in ('roads', 'buildings', 'water', 'parks', 'islands'):
-        for feature in result[theme]:
-            original = feature['name']
-            if original in ENGLISH_NAMES:
-                feature.update(localName=original, name=ENGLISH_NAMES[original])
     (HERE/(region+'.json')).write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'),allow_nan=False)+'\n')
     print(city,district,len(buildings),'buildings',len(roads),'ways',len(segments),'road segments',
           len(water),'water',len(parks),'parks',len(islands),'islands')

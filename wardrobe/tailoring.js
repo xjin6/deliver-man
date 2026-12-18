@@ -1,4 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Uint8BufferAttribute, Vector3, MathUtils } from 'three';
+import { cardigan } from '../portraits/local.js';
 const {smoothstep:s,lerp:mix}=MathUtils;
 const pi=Math.PI, tau=2*pi;
 const S=0,P=1,A=2,D=3,W=4,F=5,K=6,B=7;
@@ -39,10 +40,12 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
     return v<.37?linear(root,waist,s(v,.018,.37)):v<.915?
       linear(waist,chest,s(v,.37,.784)):linear(chest,bone('neck01'),s(v,.915,1.06)*.49);
   };
-  const loose=[.004,.011,.016,.004,.006,.012,.009,.004,.011,.007,.010,.003][style];
-  const hem=[.003,.025,-.025,-.065,.011,0,.018,.032,-.02,.035,-.166,-.045][style];
+  const loose=[.004,.011,.016,.004,.006,.012,.009,.004,.011,.007,.010,.003,.014][style];
+  const hem=[.003,.025,-.025,-.065,.011,0,.018,.032,-.02,.035,-.166,-.045,-.027][style];
   const short=[4,7,8].includes(style);
   const fitted=style===3||style===6||style===11;
+  const sweater=style===9||style===cardigan;
+  const jersey=style===1||style===4||style===7;
   const graphic=style===4||style===7||style===1;
   const lower=hip.y+(seated?Math.max(hem,.038):hem);
   const top=neck.y+.005;
@@ -64,12 +67,12 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
       const stretch=1+flare*s(hip.y-y,.21,.61);
       const center=sh.x*(.62+.48*(1-y/hip.y));
       const side=Math.sign(x);
-      const along=.035*Math.sin(y*53+side)*Math.exp(-Math.pow((y-.482)/.13,2));
+      const along=.026*Math.sin(y*53+side)*Math.exp(-Math.pow((y-.482)/.13,2));
       const narrow=s(y,Math.min(hip.y-.088,lower-.081),Math.min(hip.y+.021,lower+.025));
       const at=vertex({
         point:[(x+(x-side*center)*(stretch-1+along))*(1-.083*narrow),y,z*(stretch+along)*(1-.22*narrow)],
         joint:body(0),paint:P,u:x+.6*z,v:y,
-        shade:(.935+.083*Math.sin(35*y+12*x+3*Math.sin(4*z)))*(1-.20*s(y,hip.y-.22,hip.y+.073)),
+        shade:(source.attributes.drapeShade?.getX(i)??1)*(.963+.041*Math.sin(35*y+12*x+3*Math.sin(4*z)))*(1-.23*s(y,hip.y-.22,hip.y+.073)),
       });
       for(let k=0;k<4;k++){
         bones[4*at+k]=b.getComponent(i,k);
@@ -91,31 +94,45 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
     const f=(y-hip.y)/length;
     const waist=Math.exp(-Math.pow((f-.34)/.24,2));
     const chest=Math.exp(-Math.pow((f-.656)/.17,2));
-    const shoulder=s(f,.65,.85);
-    const throat=s(f,.887,1.023);
-    const folds=(.0038*Math.sin(10*a+1.9*f)+.0033*Math.sin(f*64+6*Math.sin(a*3.8))*(1-s(f,.12,.72))+
-      .003*Math.sin(f*75+a*9)*Math.pow(Math.abs(Math.sin(a)),3))*(1-throat);
-    const taper=(fitted?.01:0)*waist;
+    const shoulder=s(f,.56,.82);
+    const ca=Math.cos(a),sa=Math.sin(a);
+    const front=Math.max(0,ca);
+    const throat=s(f,.812+.069*Math.abs(sa),1.019);
+    const side=Math.abs(sa),nearSleeve=side*side*side;
+    const ridge=(t,w)=>Math.exp(-((t/w)**2))-.46*Math.exp(-((t/w-1.35)**2));
+    // Pinch along the waist and inside of the bent arm. Carry the fabric
+    // over the chest and let the excess drop into broad vertical folds.
+    const armhole=nearSleeve*ridge(f-.746+.075*ca,.036);
+    const drape=.0027*Math.sin(12*a+1.9*f+1.8*Math.sin(5*a))+
+      .0018*Math.cos(18*a-4.6*f+Math.cos(3*a));
+    const creases=.006*ridge(f-.223+.051*Math.sin(a*3+.45),.024)+
+      .005*ridge(f-.134-.071*Math.cos(a*3),.026)+
+      .0035*ridge(f-.352+.10*Math.sin(2*a),.036)+
+      .0046*nearSleeve*ridge(f-.545-.127*Math.sin(4*a),.032)-.0044*armhole;
+    const folds=(drape*(1-.34*chest)+creases)*(1-throat)*(fitted?.70:1);
+    const taper=(fitted?.007:0)*waist;
     const flare=style===10?.018*s(-f,.01,.275):0;
     const padding=loose*(1-throat)+off+folds;
-    const px=(female?.187:.196)-waist*(female?.038:.024)-taper+
-      (female?-.013:0)*shoulder+flare;
-    const ca=Math.cos(a),sa=Math.sin(a);
-    const width=mix(px,female?.058:.067,throat)+padding;
-    const depth=mix((female?.136:.144)-.020*waist+.011*chest+.73*flare-.65*taper,.061,throat)+padding;
-    const center=mix((female?-.033:-.015)+.012*shoulder,-.025,throat);
+    const px=(female?.181:.182)-waist*(female?.036:.027)-taper+
+      (female?-.030:.002)*shoulder+flare;
+    const width=mix(px,female?.060:.068,throat)+padding;
+    const bust=(female?.026:.014)*chest*front*(1-.44*side);
+    const depth=mix((female?.120:.129)-.022*waist+.012*chest+bust+.73*flare-.65*taper,.069,throat)+padding;
+    const center=mix((female?-.031:-.013)+.012*shoulder,-.020,throat);
     const x=sa*width,z=center-ca*depth;
-    const shoulderDrop=Math.pow(Math.abs(x)/.196,1.4)*s(f,.79,1.04)*.022;
+    const shoulderDrop=.003*side*side*s(f,.69,.895)*(1-.72*throat);
+    const neckline=(sweater?.048:jersey?.037:.024)*front**2*s(f,.746,1.012);
+    const hemLift=(.006*Math.cos(2*a+.22)+.004*Math.sin(5*a-.4)+.002*Math.sin(8*a))*(1-s(v,.03,.29));
     const raised=seated?.055*Math.pow(.5+.5*ca,2)*(1-s(v,.025,.375)):0;
     const lowerLift=f<.0 ? (1-s(f,-.24,.012))*.96*s(Math.abs(sa),.01,.53):0;
     const joint=lowerLift>0 ? linear(bone('root'),bone('upperleg01'+(sa>0?'.R':'.L')),lowerLift) : spine(f);
-    return {point:[x,y-shoulderDrop+raised,z],joint,paint,pattern,
-      shade:shade*(1+folds*14)*(.78+.22*s(v,0,.12)),u:a*.172,v:y,
+    return {point:[x,y-shoulderDrop+raised-neckline+hemLift,z],joint,paint,pattern,
+      shade:shade*(1+folds*21)*(.84+.16*s(v,0,.12))*(1-.23*nearSleeve*chest),u:a*.172,v:y,
       ink:graphic&&garment&&ca>.2 ? style===1?[.5-(x-.078)/.127,.5+(.679-f)/.179]:
         [.5-x/.272,.5+(.638-f)/.342]:[-1,-1]};
   }
   const printBack=style===7;
-  patch(56,32,(u,v)=>{
+  patch(60,42,(u,v)=>{
     const a=(.5-u)*tau;
     const out=torso(a,v,0,S,true,1,true);
     if(printBack&&Math.cos(a)<-.3)out.ink=[.5+out.point[0]/.327,.5+(.58-v)/.48];
@@ -125,7 +142,7 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
   // collar seam and tucks under the animated neck during a head turn.
   patch(56,4,(u,v)=>{
     const a=(.5-u)*tau;
-    const rim=torso(a,1,0,style===3||style===10?W:D,false,.80);
+    const rim=torso(a,1,0,style===cardigan?A:style===3||style===10?W:D,false,.80);
     rim.point[0]*=1-.57*v;
     rim.point[2]=mix(rim.point[2],-.018,v*.63);
     rim.point[1]-=.011*v;
@@ -139,8 +156,8 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
     const h=joints[shoulder], e=joints[elbow], r=joints[wrist];
     const arm=e.clone().sub(h).normalize(),forearm=r.clone().sub(e).normalize();
     const frame=new Vector3(0,0,-1);
-    const cap=h.clone().addScaledVector(arm,-.067);
-    cap.y-=.023;
+    const cap=h.clone().addScaledVector(arm,-.092);
+    cap.y-=.055;
     const color=style===1?A:style===8?W:S;
     const end=short?style===7?.384:.355:style===0?.774:1.006;
     function sample(u,t,paint,off=0,texture=false) {
@@ -148,32 +165,39 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
       const axis=arm.clone().lerp(forearm,s(t,.36,.65)).normalize();
       const k=frame.clone().cross(axis).normalize(),l=axis.clone().cross(k);
       const center=t<0?h.clone().lerp(cap,-t/.16):t<.5?h.clone().lerp(e,t*2):e.clone().lerp(r,(t-.5)*2);
-      center.x-=side*.008*(1-s(t,-.09,.18));
+      center.x-=side*.005*(1-s(t,-.09,.18));
+      center.y-=.016*(1-s(t,.003,.16));
       const bare=paint===F;
       const wrap=s(t,-.16,.003);
-      const radius=t<0?.068*Math.sqrt(Math.max(.002,1-(t/.161)**2)):
-        mix(.067,.045,s(t,0,.42))+.005*Math.sin(Math.PI*s(t,.50,.86))-.023*s(t,.595,.994);
-      const bunch=bare?0:.0029*Math.sin(73*t+2.8*Math.cos(3*a))*.82+.0017*Math.cos(96*t-a*4);
-      const thickness=bare?0:(.009+.51*loose)*(.45+.55*wrap)*(1-.23*s(t,.75,.98));
-      const size=(radius*(female?.88:1)+thickness+bunch+off)*heightScale;
+      const radius=t<0?.061*Math.sqrt(Math.max(.002,1-(t/.162)**2)):
+        mix(.061,.041,s(t,0,.42))+.006*Math.sin(Math.PI*s(t,.50,.83))-.016*s(t,.595,.994);
+      const fold=(p,w)=>Math.exp(-((p/w)**2));
+      const crease=.0056*fold(t-.46+.062*Math.cos(a),.027)+
+        .0049*fold(t-.558-.036*Math.sin(a),.029)+
+        .0051*fold(t-.83-.049*Math.cos(a*2),.032)+
+        .0045*fold(t-.72+.026*Math.cos(a*2),.024);
+      const bunch=bare?0:(.0018*Math.sin(51*t+2.8*Math.cos(3*a))+.0014*Math.cos(31*t-a*4)+crease)*s(t,-.02,.2);
+      const cuff=1-s(t,end-.13,end-.066);
+      const thickness=bare?0:(.007+.43*loose)*(.33+.67*wrap)*(.50+.5*cuff);
+      const size=(radius*(female?.86:.95)+thickness+bunch+off)*heightScale;
       const point=center.addScaledVector(k,size*Math.cos(a)).addScaledVector(l,size*Math.sin(a)*.95);
       let joint=linear(shoulder,elbow,s(t,.408,.609));
       if(t<.12)joint=linear(bone('spine01'),shoulder,mix(.19,1,s(t,-.16,.113)));
       if(t>.88)joint=linear(elbow,wrist,.55*s(t,.924,1.02));
       return {point:point.toArray(),joint,paint,pattern:texture,u:.37*u,v:t*.52,
-        shade:(.955+12*bunch)*(bare?1:.94+.06*wrap)};
+        shade:(.944+22*bunch)*(bare?1:.86+.14*wrap)*(.87+.13*cuff)};
     }
     function cut(t0,t1,paint,off,rows=3,texture=false){
-      patch(18,rows,(u,v)=>sample(u,mix(t0,t1,v),paint,off,texture),false,true);
+      patch(22,rows,(u,v)=>sample(u,mix(t0,t1,v),paint,off,texture),false,true);
     }
     if(end<.9) {
       cut(end-.11,.965,F,0,15);
       cut(.893,.955,K,.0038);
       cut(.911,.946,style===0?B:A,.0058);
     }
-    cut(-.16,end,color,0,25,color===S);
-    cut(end-.092,end+.002,[1,2,7,9].includes(style)?D:color,.0046);
-    cut(end-.095,end-.084,style===1||style===7?W:D,.005);
+    cut(-.16,end,color,0,short?19:39,color===S);
+    cut(end-.088,end+.002,[1,2,7,9].includes(style)?D:color,.0029,6);
+    cut(end-.091,end-.085,style===1||style===7?W:D,.0039);
     if(style===1||style===7)cut(end-.056,end-.042,W,.0058);
     if(style===5) {
       cut(.132,.475,A,.0043,8);
@@ -181,7 +205,7 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
       cut(.222,.243,D,.0067);
     }
     // Finish the wrist opening all the way down to the hand.
-    patch(18,2,(u,v)=>sample(u,end+.002,D,.0046-v*.022),false,true);
+    patch(22,2,(u,v)=>sample(u,end+.002,D,.003-v*.022),false,true);
     if(end>.95) cut(end-.029,end+.021,K,.0018);
   }
   sleeve(-1);sleeve(1);
@@ -225,20 +249,18 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
     pin(0,.764,.016,.008);
   }
   function collar(type) {
-    const rib=type==='rib', height=type==='tall'?.045:rib?.008:.034;
-    patch(36,5,(u,v)=>{
+    const rib=type==='rib', height=type==='tall'?.034:rib?.006:.015;
+    patch(56,8,(u,v)=>{
       const a=(u-.5)*tau;
-      const front=Math.max(0,Math.cos(a));
-      const mesh=torso(a,.953+.045*v,.007+(1-v)*.002,rib?D:S,false,.92);
-      const width=(female?.062:.074)+.005*v+loose*.2;
-      mesh.point=[Math.sin(a)*width,
-        top-.034+(height+.025)*v-.025*front**4,
-        -.020-Math.cos(a)*(width+.008)];
+      const mesh=torso(a,.978+.021*v,.0035+.0037*Math.sin(pi*v),rib?D:S,false,.89+.09*Math.sin(28*a));
+      mesh.point[1]+=height*v-.001;
+      mesh.point[0]*=1+.034*v;
+      mesh.point[2]+=.003*v;
       return mesh;
     },true,true);
     if(type==='fold')for(const side of [-1,1]) {
       layer(v=>side*mix(.23,.18,v),v=>side*mix(.65,1.73,v),u=>.780+.11*u,.978,
-        (u,v)=>.014+.018*u*(1-v),S,8,6,false,.83);
+        (u,v)=>.014+.018*u*(1-v),S,10,12,false,.69);
     }
   }
   function lapel() {
@@ -325,7 +347,7 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
       break;
     case 4:case 7:case 9:
       collar('rib');
-      if(style!==4)band(.898,.021,A);
+      if(style===7)band(.898,.021,A);
       if(style===7) {
         for(const side of [-1,1])layer(side*1.4,side*1.69,.02,.888,.009,A,5,20);
       }
@@ -364,6 +386,44 @@ export function tailoring({shape,style,joints,byName,source,seated=false}) {
       }
       zip();
       break;
+    case cardigan:{
+      // Open knit with a rolled ribbed facing, a crew-neck tee underneath
+      // and two deep patch pockets. All layers use the same spine weights.
+      // Knit shawl collar wraps behind the neck and folds back on itself.
+      // The inside roll hides the cut edges of the underlying shirt.
+      patch(60,18,(u,v)=>{
+        const a=.44+(tau-.88)*u;
+        const t=Math.PI*v, side=Math.sin(a), front=Math.cos(a);
+        const crown=.007*s(1-front,.18,.94);
+        const r=.074+.005*Math.sin(t)+.015*Math.cos(t);
+        const lift=.006*s(1-front,.16,.87);
+        const y=top-.058+.048*Math.sin(t/2)+crown*Math.sin(t)+lift;
+        return {point:[side*r,y,-.017-front*r],joint:spine(.98),paint:S,
+          u:u*.41,v:v*.085,shade:.9+.05*Math.cos(58*Math.PI*u)};
+      },true);
+      const neckWidth=v=>.305+.12*s(v,.38,.91)+.167*s(v,.85,1);
+      layer(v=>-neckWidth(v),neckWidth,0,1,.0075,A,16,34);
+      layer(-.57,.57,u=>.906+.026*Math.pow(2*u-1,2),u=>.924+.026*Math.pow(2*u-1,2),
+        .011,A,18,3,false,.81);
+      for(const side of [-1,1]){
+        const edge=v=>side*(neckWidth(v)-.061);
+        const outer=v=>side*(neckWidth(v)+.151);
+        layer(edge,outer,0,.998,(u,v)=>.014+.009*Math.sin(pi*u)+.005*s(v,.76,1),S,12,34,false,.84);
+        for(let j=0;j<7;j++) {
+          const seam=v=>edge(v)+side*(.016+.028*j);
+          layer(seam,v=>seam(v)+side*.011,.01,.993,
+            (u,v)=>.016+.009*Math.sin(pi*(.022+.028*j)/.212)+.005*s(v,.76,1),S,1,27,false,.97);
+        }
+        layer(side*.59,side*1.27,u=>.096+.026*Math.abs(u-.5),.347,
+          (u,v)=>.008+.009*Math.sin(pi*u)*Math.sin(pi*v),S,10,8,true,.92);
+        layer(side*.59,side*1.27,.326,.351,.012,S,10,3,false,.74);
+        if(side===1) for(let j=0;j<5;j++) {
+          const v=.106+.143*j;
+          pin(edge(v)+side*.093,v,.025,.008,K);
+        }
+      }
+      break;
+    }
     case 11:
       collar('tall');
       for(let i=0;i<5;i++) {

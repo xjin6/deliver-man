@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { createDispatch } from '../dispatch.js';
 
 const locations = [
-  { id: 'r1', name: 'Alley Noodles', type: 'restaurant', x: 0, z: 0 },
-  { id: 'r2', name: 'Fruit Tea Shop', type: 'restaurant', x: -60, z: 60 },
-  { id: 'r3', name: 'Corner Bakery', type: 'restaurant', x: 120, z: -120 },
-  { id: 'c1', name: 'Wutong Residence', type: 'customer', x: 0, z: -120 },
-  { id: 'c2', name: 'Riverside Apartments', type: 'customer', x: 60, z: 60 },
-  { id: 'c3', name: 'Starlight Tower', type: 'customer', x: -120, z: -180 },
-  { id: 'c4', name: 'South Garden', type: 'customer', x: 120, z: 120 },
+  { id: 'r1', name: '巷口面馆', type: 'restaurant', x: 0, z: 0 },
+  { id: 'r2', name: '果茶店', type: 'restaurant', x: -60, z: 60 },
+  { id: 'r3', name: '烘焙店', type: 'restaurant', x: 120, z: -120 },
+  { id: 'c1', name: '梧桐里', type: 'customer', x: 0, z: -120 },
+  { id: 'c2', name: '江畔公寓', type: 'customer', x: 60, z: 60 },
+  { id: 'c3', name: '星光大厦', type: 'customer', x: -120, z: -180 },
+  { id: 'c4', name: '城南小院', type: 'customer', x: 120, z: 120 },
 ];
 const rider = { x: -5.1, z: 0 };
 
@@ -50,7 +50,7 @@ test('reset starts online with two optional orders, and acceptance starts the pr
   assert.equal(offer.customerId, 'c1');
   assert.ok(offer.expiresAt - 20 >= 60);
   assert.ok(offer.items.every(item => item.name && item.qty > 0));
-  assert.ok(offer.address.includes('Wutong Residence'));
+  assert.ok(offer.address.includes('梧桐里'));
   const accepted = dispatch.accept(offer.id, 45);
   assert.equal(accepted.ok, true);
   const order = accepted.order;
@@ -78,10 +78,10 @@ test('early arrival waits, preparation notifies once, and pickup changes the act
   assert.equal(dispatch.interact('c1', 2).code, 'NO_ORDER');
   dispatch.tick(order.readyAt, rider);
   assert.equal(order.status, 'ready');
-  const prepared = state.messages.filter(entry => entry.type === 'merchant' && entry.text.includes('is ready'));
+  const prepared = state.messages.filter(entry => entry.type === 'merchant' && entry.text.includes('已备好'));
   assert.equal(prepared.length, 1);
   for (let i = 0; i < 20; i++) dispatch.tick(order.readyAt + i / 100, rider);
-  assert.equal(state.messages.filter(entry => entry.type === 'merchant' && entry.text.includes('is ready')).length, 1);
+  assert.equal(state.messages.filter(entry => entry.type === 'merchant' && entry.text.includes('已备好')).length, 1);
   const picked = dispatch.interact('r1', order.readyAt + 1);
   assert.equal(picked.action, 'pickup');
   assert.equal(state.bagCount, 1);
@@ -92,7 +92,7 @@ test('early arrival waits, preparation notifies once, and pickup changes the act
   dispatch.tick(order.pickedAt + 15, rider);
   dispatch.tick(order.pickedAt + 16, rider);
   assert.equal(state.messages.length, count);
-  assert.equal(state.messages.filter(entry => entry.type === 'customer' && entry.text.includes('picked up the food')).length, 1);
+  assert.equal(state.messages.filter(entry => entry.type === 'customer' && entry.text.includes('已经取餐')).length, 1);
 });
 
 test('three accepted orders fit the task list but only two meals fit the bag', () => {
@@ -204,7 +204,7 @@ test('reset clears gameplay and one-shot flags, and messages can be marked read'
   const first = acceptFirst(dispatch, 0);
   dispatch.interact('r1', 1);
   dispatch.tick(first.readyAt, rider);
-  const prepared = state.messages.find(entry => entry.type === 'merchant' && entry.text.includes('is ready'));
+  const prepared = state.messages.find(entry => entry.type === 'merchant' && entry.text.includes('已备好'));
   assert.equal(dispatch.markMessageRead(prepared.id).ok, true);
   assert.equal(prepared.read, true);
   const ordersArray = state.orders;
@@ -224,7 +224,7 @@ test('reset clears gameplay and one-shot flags, and messages can be marked read'
   dispatch.interact('r1', 101);
   dispatch.tick(next.readyAt, rider);
   dispatch.tick(next.readyAt + 1, rider);
-  assert.equal(state.messages.filter(entry => entry.type === 'merchant' && entry.text.includes('is ready')).length, 1);
+  assert.equal(state.messages.filter(entry => entry.type === 'merchant' && entry.text.includes('已备好')).length, 1);
 });
 
 test('merchant-to-customer route distances are cached while pickup distances follow the rider', () => {

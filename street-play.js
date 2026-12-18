@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { createCharacter } from './character-model.js';
 import { createEncounters } from './encounters.js';
 import { createTakeoutBag } from './encounter-props.js';
+import { createMedicineBag, createFoldedUmbrella } from './story/props.js';
 import { CITY } from './city3d.js';
 
 const $ = id => document.getElementById(id);
-const roles = { courier: 'Courier', guard: 'Guard', clerk: 'Shopkeeper' };
+const roles = { courier: '同行骑手', guard: '门岗保安', clerk: '门店店员' };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const angleTo = (a, b) => Math.atan2(a.x - b.x, a.z - b.z);
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -15,16 +16,19 @@ function groundHeight(x, z) {
   return streetDistance <= CITY.roadHalf ? 0.034 : 0.166;
 }
 
-export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clearInput, notify, record, orders, selectedOrder, runtime, movement, crowd, floorAt = groundHeight, onMountChange, voices, profile }) {
+export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clearInput, notify, record, orders, selectedOrder, runtime, movement, crowd, floorAt = groundHeight, onMountChange, voices, profile, carryingMedicine, carryingUmbrella }) {
   const rules = createEncounters();
   const calledAfter = new Map();
   let incident = null;
   let pedestrian = createCharacter({ role: 'player',profile });
   const firstBag = createTakeoutBag();
+  let medicine, umbrella;
   const carried = ['L', 'R'].map((side, index) => {
-    const bag = index ? firstBag.clone() : firstBag;
-    bag.visible = false; pedestrian.group.add(bag);
-    return { side, bag, hand: pedestrian.group.getObjectByName('finger3-1.' + side) };
+    const grip = new THREE.Group();
+    grip.name = 'hand-load.' + side;
+    pedestrian.group.add(grip);
+    return { side, grip, meal:index ? firstBag.clone() : firstBag,
+      hand:pedestrian.group.getObjectByName('finger3-1.' + side) };
   });
   scene.add(pedestrian.group);
   const stride = {x:0,z:0};
@@ -38,6 +42,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     parked = null; onFoot = false; promptActor = null; lastPanel = null;
     pose = 'idle'; reactionUntil = 0; lastChoiceAt = -Infinity; frameSide = 1;
     rules.reset(); street.reset(); rider.setMounted(true); pedestrian.group.visible = false;
+    for (const {grip} of carried) grip.clear();
     incident = null; calledAfter.clear();
     panel.hidden = true; $('talk-prompt').hidden = true;
     document.body.classList.remove('in-conversation', 'on-foot');
@@ -66,7 +71,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     street.react(actor.id, 'recoil', player.time, 0.85);
     if (!rules.available(actor, player.time, { incident: 'nearMiss', order: matchingOrder(actor) })) return;
     incident = { actorId: actor.id, until: player.time + 18 };
-    notify(actor.name + ' calls after you', 'That was a close pass. Stop and press F to talk, or ride on.', 4);
+    notify(actor.name + ' 喊住了你', '你的车刚从对方身边擦过。停下按 F 回应，或继续走。', 4);
   }
   function stop() {
     player.speed = 0; player.steer = 0; player.cruise = false; clearInput();
@@ -75,7 +80,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
   function stand(toward=null) {
     if (onFoot) return true;
     const spot = movement.dismountPoint(player,toward);
-    if (!spot) { notify('No room to dismount','Move the scooter to a clear spot, then try again.',2.5); return false; }
+    if (!spot) { notify('暂时下不了车','车旁没有站立的空间。挪开一点再下车。',2.5); return false; }
     stop();
     parked = { x: player.x, z: player.z, heading: player.heading };
     onMountChange();
@@ -90,13 +95,13 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
   function toggleMount() {
     if (rules.state.active) return false;
     if (!onFoot) {
-      if (Math.abs(player.speed) > 2.4) { notify('Dismount', 'Brake to a stop, then press G to step off.'); return false; }
+      if (Math.abs(player.speed) > 2.4) { notify('下车', '先刹车停稳，再按 G 下车。'); return false; }
       return stand();
     }
     if (distance(player, parked) > 3.2 || !lineClear(parked)) {
-      notify('Your scooter is parked', `Your scooter is ${Math.ceil(distance(player, parked))} m away. Walk over and press G.`); return false;
+      notify('电动车停在原地', `离车还有 ${Math.ceil(distance(player, parked))} 米，走到车旁按 G。`); return false;
     }
-    if (!movement.canRemount(player,parked)) { notify('No room to get on','Walk up to the handlebars from a clear side.',2.5); return false; }
+    if (!movement.canRemount(player,parked)) { notify('车旁有人或障碍','靠近车把，从有空位的一侧上车。',2.5); return false; }
     return boardBike(parked);
   }
   function boardBike(bike) {
@@ -104,6 +109,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     player.signal=null; player.arrivalView=null; player.bumpUntil=0;
     crowd.setPlayer(player,onFoot,null);
     pedestrian.group.visible = false; rider.setMounted(true); document.body.classList.remove('on-foot');
+    for (const {grip} of carried) grip.clear();
     onMountChange();
     return true;
   }
@@ -130,9 +136,9 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     syncPanel(); return true;
   }
   function startNearby() {
-    if (Math.abs(player.speed) > 2.4) { notify('Talk', 'Stop beside the person first.'); return false; }
+    if (Math.abs(player.speed) > 2.4) { notify('街坊交谈', '先在对方身旁停稳。'); return false; }
     const actor = nearest();
-    if (!actor) { notify('Talk', 'Get close to a shopkeeper, guard, or courier and press F.'); return false; }
+    if (!actor) { notify('街坊交谈', '走近店员、门岗保安或等单的骑手，按 F 交谈。'); return false; }
     return start(actor, actor.role === 'courier' ? selectedOrder() : matchingOrder(actor));
   }
   function startHandoff(item, place) {
@@ -144,7 +150,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
   function finish(outcome) {
     record(outcome);
     const change = outcome.reputationDelta;
-    const reputation = change ? ` · Reputation ${change > 0 ? '+' : ''}${change}` : '';
+    const reputation = change ? ` · 口碑 ${change > 0 ? '+' : ''}${change}` : '';
     notify(`${outcome.name} · ${outcome.title}${reputation}`, outcome.text, 6);
     clearInput(); syncPanel();
   }
@@ -214,7 +220,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
         const step = Math.min(gap - 1.55, dt * 2.25);
         const next=crowd.stepToward('player',player,actor,step);
         move(next.x-player.x,next.z-player.z); motion = 'walk';
-      } else motion = active.phase === 'clash' ? 'argue' : 'talk';
+      } else motion = active.phase === 'clash' ? 'argue' : 'idle';
     } else if (!locked) {
       const pressed = (key, arrow, touch) => keys.has(key) || keys.has(arrow) || [...touches.values()].includes(touch);
       const forward = Number(pressed('w','arrowup','throttle')) - Number(pressed('s','arrowdown','brake'));
@@ -250,20 +256,36 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
   function animatePedestrian(body, now, dt, motion, intensity, ground, fight) {
     pedestrian.group.position.set(body.x, ground(body.x, body.z), body.z);
     pedestrian.group.rotation.y = body.heading;
-    const meals = fight?0:orders().filter(item => item.status === 'delivering').length;
-    pedestrian.update(now, { motion, intensity, speed:body.speed, carrying:meals, floorAt:ground, fight });
-    carried.forEach(({ bag, hand }, index) => {
-      bag.visible = index < meals;
-      if (bag.visible) {
-        const priorZ = bag.position.z, wasHeld = bag.userData.held;
-        hand.getWorldPosition(bag.position);
-        pedestrian.group.worldToLocal(bag.position);
-        const handSpeed = wasHeld && dt>0 ? (bag.position.z-priorZ)/dt : 0;
-        const follow = 1-Math.exp(-8*dt);
-        bag.rotation.x += (THREE.MathUtils.clamp(handSpeed*.17,-.25,.25)-bag.rotation.x)*follow;
-        bag.rotation.z = Math.sign(bag.position.x)*.09;
+    const free = onFoot && !fight && rules.state.active?.phase!=='clash' && motion!=='scuffle' && motion!=='recoil';
+    const meals = free ? orders().filter(item => item.status === 'delivering').length : 0;
+    // Inventory comes from the saved mission steps, independent of which
+    // destination is tracked. Meals always have first claim on both hands.
+    const meds = free && meals<2 && carryingMedicine?.() ? 1 : 0;
+    const rain = free && meals+meds<2 && carryingUmbrella?.() ? 1 : 0;
+    if (meds) medicine ??= createMedicineBag();
+    if (rain) umbrella ??= createFoldedUmbrella();
+    const count=meals+meds+rain;
+    pedestrian.update(now, { motion, intensity, speed:body.speed, carrying:count, floorAt:ground, fight });
+    carried.forEach(({ grip, hand, meal, side }, index) => {
+      const load=index<meals ? meal : index<meals+meds ? medicine : index<count ? umbrella : null;
+      const changed=grip.children[0]!==load;
+      if (!load) {
+        if (grip.children.length) grip.clear();
+        return;
       }
-      bag.userData.held = bag.visible;
+      const sign=side==='L' ? -1 : 1;
+      if (changed) {
+        grip.clear();
+        grip.add(load);
+        load.rotation.y=load===medicine ? sign*1.16 : 0;
+        grip.rotation.x=0;
+      }
+      const priorZ=grip.position.z;
+      hand.getWorldPosition(grip.position);
+      pedestrian.group.worldToLocal(grip.position);
+      const handSpeed = !changed && dt>0 ? (grip.position.z-priorZ)/dt : 0;
+      grip.rotation.x += (THREE.MathUtils.clamp(handSpeed*.17,-.25,.25)-grip.rotation.x)*(1-Math.exp(-8*dt));
+      grip.rotation.z=sign*(load===meal ? .09 : .19);
     });
   }
   function dialogueShot(position, target) {
@@ -273,12 +295,25 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     const gap = distance(player, actor), angle = angleTo(player, actor), sideX = Math.cos(angle) * frameSide, sideZ = -Math.sin(angle) * frameSide;
     const mx = (player.x + actor.x) * 0.5, mz = (player.z + actor.z) * 0.5;
     const clash=active.phase==='clash';
+    if(!clash) {
+      // Frame the real speaker just past the rider's shoulder. Keep the
+      // eyes above the subtitle band even for a much shorter interlocutor.
+      const height=(actor.heightCm??175)*.01;
+      const dx=Math.sin(angle),dz=Math.cos(angle);
+      const eye=floorAt(actor.x,actor.z)+height-.13;
+      const distanceBack=THREE.MathUtils.clamp(gap+.58,1.96,2.6);
+      const offset=Math.max(.87,.42*gap);
+      position.set(actor.x+dx*distanceBack+sideX*offset,eye+.04+
+        THREE.MathUtils.clamp(((pedestrian.measurements?.heightCm??175)*.01-height)*.4,-.15,.15),
+        actor.z+dz*distanceBack+sideZ*offset);
+      target.set(actor.x+dx*.12-sideX*.21,eye-.24,actor.z+dz*.12-sideZ*.21);
+      return true;
+    }
     const range = THREE.MathUtils.clamp(gap * .64 + .92, 1.92, 4.2);
-    const shoulder=clash?.84:1.21;
+    const shoulder=.84;
     const ground=floorAt(mx,mz);
     position.set(mx + sideX * range + Math.sin(angle) * shoulder, ground+1.56, mz + sideZ * range + Math.cos(angle) * shoulder);
-    const focus=clash?0:Math.min(.28,gap*.14);
-    target.set(mx-Math.sin(angle)*focus, ground+(clash?1.08:1.31), mz-Math.cos(angle)*focus);
+    target.set(mx,ground+1.08,mz);
     return true;
   }
   function refresh(available, phoneOpen) {
@@ -287,8 +322,8 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     street.setFocus(promptActor?.id || null);
     $('talk-prompt').hidden = !promptActor;
     if (promptActor) $('talk-label').textContent = `${roles[promptActor.role]} · ${promptActor.name}`;
-    $('mount-label').textContent = onFoot ? `Mount${parked && distance(player, parked) > 3.2 ? ' · ' + Math.ceil(distance(player, parked)) + ' m' : ''}` : 'Dismount';
-    $('street-reputation').textContent = `Reputation ${rules.state.reputation > 0 ? '+' : ''}${rules.state.reputation}`;
+    $('mount-label').textContent = onFoot ? `上车${parked && distance(player, parked) > 3.2 ? ' · ' + Math.ceil(distance(player, parked)) + ' m' : ''}` : '下车步行';
+    $('street-reputation').textContent = `街区口碑 ${rules.state.reputation > 0 ? '+' : ''}${rules.state.reputation}`;
     syncPanel();
   }
   function redress(next) {
@@ -298,8 +333,7 @@ export function createStreetPlay({ scene, rider, street, freeAt, lineClear, clea
     next.group.visible=old.group.visible;
     for (const item of carried) {
       item.hand=next.group.getObjectByName('finger3-1.'+item.side);
-      item.bag.userData.held=false;
-      next.group.add(item.bag);
+      next.group.add(item.grip);
     }
     (old.group.parent??scene).add(next.group);
     pedestrian=next;

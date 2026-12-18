@@ -1,4 +1,5 @@
 import { BufferGeometry } from 'three';
+import { localRider,cardigan } from '../portraits/local.js';
 import { tailoring } from './tailoring.js';
 import { makeFabric, dyeFabric, shoeShell, coloredMaterial } from './materials.js';
 
@@ -7,10 +8,11 @@ export const outfitNames=[
   ['西装','Suit'],['短袖印花','Graphic tee'],['冲锋衣','Shell jacket'],
   ['牛仔外套','Denim jacket'],['运动球衣','Jersey'],['工装马甲','Utility vest'],
   ['针织衫','Knit pullover'],['风衣','Trench coat'],['中式立领','Mandarin collar'],
+  ...localRider?[['针织开衫','Cardigan']]:[],
 ].map(([zh,en])=>({zh,en}));
 const trims=[0xf7e5bc,0xd18b54,0x98b29e,0xf2ddcc,0xa54d2e,0x3f4557,0x96b9c9];
 const runners=[0xdac8a8,0x414552,0x865335,0x383636,0x9d4542,0xe1decc];
-const defaults=[2,0,0,4,0,0,0,0,0,7,0,0];
+const defaults=[2,0,0,4,0,0,0,0,0,7,0,0,0];
 const cuts=new Map();
 const guardPosts = new Map();
 // Independent trouser cuts reuse the same upper-body buffers. Each pair
@@ -36,10 +38,12 @@ function fitLegs(source,cut,joints,byName) {
     const cx=Math.sign(x)*Math.abs(a.x+(b.x-a.x)*t),cz=a.z+(b.z-a.z)*t;
     const below=Math.max(0,Math.min(1,(hip.y-.055-y)/.31));
     const hem=Math.max(0,Math.min(1,(ankle.y+.16-y)/.15));
-    const adjustment=[0,-.11,.025,.1-.29*hem,.17-.16*hem,.15+.17*hem][cut]*below;
+    const adjustment=[0,-.092,.025,.1-.155*hem,.17-.16*hem,.15+.17*hem][cut]*below;
     dst.setXYZ(i,x+(x-cx)*adjustment,y,z+(z-cz)*adjustment);
   }
   geo.setAttribute('position',dst);
+  geo.deleteAttribute('normal');
+  geo.computeVertexNormals();
   variants.set(cut,geo);
   return geo;
 }
@@ -90,7 +94,7 @@ export function createWardrobe({role,shape,variant=0,palette,profile,clothes,sho
   }
   function setProfile(p) {
     restore();
-    style=Number.isInteger(p?.style) && p.style>=0 && p.style<outfitNames.length ? p.style : -1;
+    style=Number.isInteger(p?.style) && p.style>=0 && p.style<outfitNames.length && (p.style!==cardigan || role==='player') ? p.style : -1;
     if (!p) return;
     const shirt=p.shirt ?? palette?.shirt;
     const pants=p.pants ?? palette?.pants;
@@ -117,10 +121,12 @@ export function createWardrobe({role,shape,variant=0,palette,profile,clothes,sho
       uniform??=coloredMaterial(original.material,'work');
       uniform.userData.base.value.set(shirt??0x4b5a61);
       uniform.userData.second.value.set(pants??0x313640);
+      uniform.userData.safety.value.set(accent);
       clothes.material=uniform;
       if(vest) {
-        shell??=coloredMaterial(priorVestMaterial,'shell');
+        shell??=coloredMaterial(priorVestMaterial,'shell',role==='rider'?11+variant%40:7);
         shell.userData.base.value.set(shirt??0x326966);
+        shell.userData.safety.value.set(accent);
         vest.material=shell;
       }
     }

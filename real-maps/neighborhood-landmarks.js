@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { distance, projectSegment } from './navigation.js';
 
 const designs = {
-  beijing: { name: 'Neighborhood Repair Shed', id: 'repair-shed', width: 8.7, depth: 3.85 },
-  shanghai: { name: 'Laundry Courtyard', id: 'neighborhood-court', width: 9.6, depth: 4.15 },
-  guangzhou: { name: 'Banyan Arcade', id: 'banyan-loggia', width: 11.2, depth: 4.6 },
+  beijing: { name: '街坊修车棚', id: 'repair-shed', width: 8.7, depth: 3.85 },
+  shanghai: { name: '新村晾晒场', id: 'neighborhood-court', width: 9.6, depth: 4.15 },
+  guangzhou: { name: '榕荫长廊', id: 'banyan-loggia', width: 11.2, depth: 4.6 },
 };
 function choosePlot(design, locations, network, index) {
   const first = locations[0],
@@ -171,8 +171,8 @@ function repairShed(local, width, depth) {
     local.box(x, 1.21, -depth * 0.44 + 0.058, 0.035, 2.31, 0.04, '#869283');
   }
   local.sign(
-    'BICYCLE REPAIRS',
-    'Patches · Air · Brakes',
+    '街坊修车',
+    '补胎　打气　调闸',
     '#425e50',
     0,
     2.56,
@@ -188,7 +188,7 @@ function repairShed(local, width, depth) {
   local.solid('workbench', workX, 0.48, -0.44, 1.62, 0.96, 0.76);
   local.box(workX - 0.38, 1.047, -0.42, 0.49, 0.15, 0.22, '#815b47');
   local.box(workX + 0.6, 1.085, -0.4, 0.17, 0.22, 0.22, '#60777c');
-  local.sign('TOOLS', '', '#85745b', workX, 1.62, -depth * 0.41, 1.4, 0.3);
+  local.sign('修理工具', '', '#85745b', workX, 1.62, -depth * 0.41, 1.4, 0.3);
   for (let i = 0; i < 4; i++) {
     const x = workX - 0.5 + i * 0.24;
     local.tube([x, 1.37, -depth * 0.39], [x + 0.07, 1.67, -depth * 0.39], 0.016, '#b3b0a1');
@@ -213,14 +213,14 @@ function noticeBoard() {
   g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = '#385c55';
   g.fillRect(8, 8, 752, 88);
-  g.font = '640 49px system-ui, sans-serif';
+  g.font = '640 54px "PingFang SC", sans-serif';
   g.textAlign = 'center';
   g.fillStyle = '#f0e2c2';
-  g.fillText('NEIGHBORHOOD NOTICES', 384, 70, 715);
+  g.fillText('新 村 公 告 栏', 384, 70);
   const notices = [
-    ['Repair Day', '#e3c991'],
-    ['Book Club', '#c9ddcd'],
-    ['Flower Market', '#e9c3aa'],
+    ['便民修理', '#e3c991'],
+    ['邻里读书会', '#c9ddcd'],
+    ['周末花市', '#e9c3aa'],
   ];
   notices.forEach(([title, bg], i) => {
     const x = 21 + i * 250;
@@ -228,8 +228,8 @@ function noticeBoard() {
     g.fillRect(x, 115, 223, 295);
     g.fillStyle = '#556666';
     g.fillRect(x + 11, 131, 201, 7);
-    g.font = '600 27px system-ui, sans-serif';
-    g.fillText(title, x + 111, 180, 193);
+    g.font = '600 29px "PingFang SC",sans-serif';
+    g.fillText(title, x + 111, 180);
     for (let j = 0; j < 6; j++) {
       g.fillStyle = j % 3 ? '#7b8276' : '#939684';
       g.fillRect(x + 19, 209 + j * 19, 172 - ((j * 13 + i * 19) % 58), 4);
@@ -268,7 +268,7 @@ function laundry(local, width, depth) {
     local.solid('board-post', x, 1.225, -0.52, 0.13, 2.45, 0.13);
   }
   local.box(-width * 0.3, 2.39, -0.45, 2.97, 0.13, 0.69, '#7c8470');
-  local.sign('Laundry Courtyard', '', '#3c5965', -width * 0.3, 0.49, -0.41, 1.68, 0.32);
+  local.sign('新村晾晒场', '', '#3c5965', -width * 0.3, 0.49, -0.41, 1.68, 0.32);
   for (const x of [left, right]) {
     local.tube([x, 0.03, 0], [x, y, 0], 0.044, metal);
     local.tube([x, y, z0 - 0.12], [x, y, z1 + 0.12], 0.039, metal);
@@ -368,7 +368,7 @@ function loggia(local, width, depth) {
   local.box(0, 3.54, 0, width + 0.51, 0.19, depth * 0.93, '#c7c4a9');
   local.box(0, 3.67, 0, width + 0.64, 0.09, depth + 0.23, '#839084');
   local.solid('roof', 0, 3.57, 0, width + 0.64, 0.23, depth + 0.23, false);
-  local.sign('Banyan Arcade', 'SHAMIAN · PUBLIC SEATING', '#3d5c50', 0, 3.35, depth * 0.4 + 0.23, 2.86, 0.5);
+  local.sign('榕荫长廊', '沙面 · 街坊休憩', '#3d5c50', 0, 3.35, depth * 0.4 + 0.23, 2.86, 0.5);
   for (const x of [-width * 0.28, width * 0.26]) {
     for (let slat = 0; slat < 4; slat++)
       local.box(x, 0.52, -0.65 + slat * 0.11, 1.71, 0.075, 0.088, '#997552');

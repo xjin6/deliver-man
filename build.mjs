@@ -1,11 +1,13 @@
 import * as esbuild from 'esbuild';
 import { mkdir, copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
 await mkdir('dist', { recursive: true });
-await esbuild.build({
+const options={
   entryPoints: ['main3d.js'], bundle: true, format: 'esm',
+  loader:{'.task':'binary','.wasm':'binary'},
   outfile: 'dist/bundle.js', minify: true, logLevel: 'info',
-});
-await Promise.all(['index.html', 'scene.css', 'phone.css', 'fitting-room.css'].map(file => copyFile(file, 'dist/' + file)));
+};
+await esbuild.build(options);
+await Promise.all(['index.html', 'scene.css', 'phone.css', 'fitting-room.css','story.css'].map(file => copyFile(file, 'dist/' + file)));
 const assetFolders = ['character-assets','streetscape','interior-art','speech','portraits'];
 const files = [], artCredits = [];
 for (const folder of assetFolders) {
@@ -39,12 +41,14 @@ const [page, sceneStyle, phoneStyle, script, credits, notices, threeLicense, geo
   ['index.html', 'scene.css', 'phone.css', 'dist/bundle.js', 'character-assets/CREDITS.md','opengame-runtime/NOTICES.txt','node_modules/three/LICENSE','real-maps/data/README.md','character-motion/NOTICE.md'].map(path => readFile(path, 'utf8'))
 );
 const studioStyle = await readFile('fitting-room.css','utf8');
-const offline = page
+const storyStyle = await readFile('story.css','utf8');
+const offline = script => page
+  .replace('<link rel="stylesheet" href="./story.css">', () => '<style>' + storyStyle + '</style>')
   .replace('<link rel="stylesheet" href="./fitting-room.css">', () => '<style>' + studioStyle + '</style>')
-  .replace('<html lang="en">','<html lang="en" data-offline-game>')
+  .replace('<html lang="zh-CN">','<html lang="zh-CN" data-offline-game>')
   .replace('<link rel="stylesheet" href="./scene.css">', () => '<style>' + sceneStyle + '</style><style data-phone-styles>' + phoneStyle + '</style>')
   .replace(/<script id="game-loader">[\s\S]*?<\/script>/, () =>
     '<script type="application/json" id="embedded-textures">' + JSON.stringify(textures) + '</script>\n' +
     '<script type="text/plain" id="asset-credits">' + [credits,...artCredits,motionCredits,notices,threeLicense,geoNotices,landmarkNotices,rapierLicense].join('\n\n').replace(/<\/script/gi,'<\\/script') + '</script>\n' +
     '<script type="module">' + script.replace(/<\/script/gi, '<\\/script') + '</script>');
-await writeFile('dist/deliver-man.html', offline);
+await writeFile('dist/青禾骑手日记.html', offline(script));

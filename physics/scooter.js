@@ -9,8 +9,8 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const finite = (n, fallback = 0) => (Number.isFinite(n) ? n : fallback);
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 
-export function scooterMass(load = 0) {
-  return MASS + 7 * clamp(finite(load), 0, 2);
+export function scooterMass(load = 0,riderKg = 70) {
+  return MASS - 70 + clamp(finite(riderKg,70),43,130) + 7 * clamp(finite(load), 0, 2);
 }
 
 function spring() {
@@ -82,7 +82,11 @@ export function createScooterPhysics() {
     const steering = clamp(finite(input.steering), -1, 1);
     const grip = clamp(finite(input.grip, 1), 0.4, 1);
     const load = clamp(finite(input.load), 0, 2);
-    const massRatio = MASS / scooterMass(load);
+    const kg=clamp(finite(input.riderKg,70),43,130);
+    const massRatio = MASS / scooterMass(load,kg);
+    // The rider loads both springs, closer to the rear axle. Preload is
+    // calibrated at 70 kg, so existing bikes keep their original ride height.
+    const sag=(kg-70)*9.81;
     const desired = clamp(finite(input.desiredSpeed), -5, 23);
     const { brake, cruise, groundAt } = input;
     const duration = clamp(finite(dt), 0, 0.1);
@@ -159,11 +163,11 @@ export function createScooterPhysics() {
         grounded = true;
       }
       const transfer = clamp(acceleration, -13, 9);
-      pose.frontTravel = suspend(front, frontRoad, 0.004 * transfer - load * 0.001, 20, h);
+      pose.frontTravel = suspend(front, frontRoad, 0.004 * transfer - load * 0.001 - sag*.39/21000, 20, h);
       pose.rearTravel = suspend(
         rear,
         rearRoad,
-        -0.003 * transfer - load * 0.006,
+        -0.003 * transfer - load * 0.006 - sag*.61/18500,
         18 * Math.sqrt(massRatio),
         h,
       );

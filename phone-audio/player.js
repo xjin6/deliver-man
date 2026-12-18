@@ -1,4 +1,6 @@
 import recordings from './recordings.json' with { type: 'json' };
+import { streamURL } from './audius.js';
+import programs from '../story/fm.json' with {type:'json'};
 
 const library=[
   ['canal','河堤晚风','Canal Breeze','林间列车','Grove Line','City pop',90.828],
@@ -19,6 +21,7 @@ export function createMusicPlayer({english=false,audio=new Audio(),onChange=()=>
   const t=(cn,en)=>english?en:cn;
   let index=0, playing=false, paused=false, ducked=false, volume=.42;
   let loaded=null, sequence=0, alert='', localId=0, fade=null, disposed=false, buffered=0;
+  let networkTimer=null;
   audio.preload='metadata';
   audio.volume=volume;
   function notify() { if (!disposed)onChange(stats()); }
@@ -26,13 +29,29 @@ export function createMusicPlayer({english=false,audio=new Audio(),onChange=()=>
     const song=tracks[index];
     return {title:song.title,artist:song.artist,track:index,tracks:tracks.length,
       duration:song.duration,elapsed:loaded===song?audio.currentTime||0:0,volume,
-      playing:playing&&!paused&&!audio.paused,ducked,paused,alert};
+      playing:playing&&!paused&&!audio.paused,ducked,paused,alert,
+      provider:song.provider||null,loading:networkTimer!==null};
+  }
+  function clearWait() {
+    clearTimeout(networkTimer);
+    networkTimer=null;
+  }
+  function waitForStream() {
+    if(!loaded?.audiusId||!playing||paused||networkTimer!==null)return;
+    networkTimer=setTimeout(fail,24000);
+    notify();
   }
   function fail() {
     sequence++;
+    clearWait();
     playing=false;
     audio.pause();
-    alert=t('无法播放这首歌，请切歌或选择其他音频。','Playback failed. Try another track or file.');
+    if(loaded?.audiusId) {
+      // Drop any failed redirect so the next Play can request a fresh stream.
+      loaded=null;
+      audio.removeAttribute('src');audio.load();
+      alert=t('Audius 暂时无法播放，可能受网络或地区限制。请重试或切歌。','Audius stream unavailable. Check your connection, retry or skip. Regional limits may apply.');
+    } else alert=t('无法播放这首歌，请切歌或选择其他音频。','Playback failed. Try another track or file.');
     notify();
   }
   function load() {
@@ -45,18 +64,22 @@ export function createMusicPlayer({english=false,audio=new Audio(),onChange=()=>
   async function start() {
     if (paused||disposed)return;
     const request=++sequence;
+    clearWait();
     alert='';
     playing=true;
     load();
     try {
-      await audio.play();
-      if (request===sequence)notify();
+      const started=audio.play();
+      waitForStream();
+      await started;
+      if (request===sequence){clearWait();notify();}
     } catch {
       if(request===sequence&&!disposed)fail();
     }
   }
   function stop() {
     sequence++;
+    clearWait();
     playing=false;
     audio.pause();
     notify();
@@ -80,7 +103,7 @@ export function createMusicPlayer({english=false,audio=new Audio(),onChange=()=>
   function setPaused(value) {
     if (paused===!!value)return;
     paused=!!value;
-    if(paused){sequence++;audio.pause();}
+    if(paused){sequence++;clearWait();audio.pause();}
     else if(playing)start();
     notify();
   }
@@ -125,13 +148,34 @@ export function createMusicPlayer({english=false,audio=new Audio(),onChange=()=>
     alert=t('请选择有效的音频文件。','Choose an audio file.');
     notify();
   }
+  function addStream(song,play=true) {
+    if(disposed||!song?.src||song.src!==streamURL(song.audiusId)||song.id!=='audius-'+song.audiusId)return;
+    let n=tracks.findIndex(item=>item.id===song.id);
+    if(n<0)n=tracks.push({...song})-1;
+    if(play)return select(n);
+    notify();
+  }
+  function broadcast(ending,listen=false) {
+    const shows={
+      kin:t('留盏灯','Leave a light on'),
+      crew:t('夜班来电','The riders call in'),
+      both:t('两个人的晚安','Two voices, one night'),
+    };
+    if(!Object.hasOwn(shows,ending))return;
+    const id='radio-'+ending;
+    let n=tracks.findIndex(song=>song.id===id);
+    if(n<0)n=tracks.push({id,title:shows[ending],artist:'FM 97.3',genre:t('末班频率','Last Frequency'),
+      duration:60,src:programs[ending]})-1;
+    if(listen)return select(n);
+    notify();
+  }
   function remove(n) {
     const song=tracks[n];
-    if(!song?.key)return;
+    if(!song?.key&&!song?.audiusId)return;
     const wasCurrent=index===n;
     if(wasCurrent){stop();loaded=null;audio.removeAttribute('src');audio.load();}
     tracks.splice(n,1);
-    URL.revokeObjectURL(song.src);
+    if(song.key)URL.revokeObjectURL(song.src);
     if(n<index)index--;
     if(index>=tracks.length)index=0;
     alert='';
@@ -154,7 +198,8 @@ export function createMusicPlayer({english=false,audio=new Audio(),onChange=()=>
     },
     error:()=>{if(!disposed&&loaded&&audio.error)fail();},
     timeupdate:notify,
-    playing:notify,
+    waiting:waitForStream,
+    playing:()=>{clearWait();notify();},
   };
   for(const [type,fn] of Object.entries(events))audio.addEventListener(type,fn);
   function dispose() {
@@ -165,5 +210,5 @@ export function createMusicPlayer({english=false,audio=new Audio(),onChange=()=>
     audio.removeAttribute('src');audio.load();
     for(const song of tracks)if(song.key)URL.revokeObjectURL(song.src);
   }
-  return {tracks,stats,toggle,select,seek,setVolume,setPaused,setDucked,addFiles,remove,reset,dispose};
+  return {tracks,stats,toggle,select,seek,setVolume,setPaused,setDucked,addFiles,addStream,broadcast,remove,reset,dispose};
 }

@@ -1,5 +1,6 @@
 const sheets = new WeakMap();
 const colors = {
+  radar: { ground:'#1e3036',water:'#305768',park:'#364c44',street:'#869297',lane:'#627379',building:'#38484e' },
   dark: { ground: '#1e373b', water: '#366a74', park: '#375952', street: '#819493', lane: '#5e7676', building: '#475858' },
   light: { ground: '#ece8dd', water: '#9dcbd2', park: '#b7cba8', street: '#fcfaf3', lane: '#f8f6ef', building: '#cabca9' },
 };

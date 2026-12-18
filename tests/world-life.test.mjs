@@ -62,14 +62,14 @@ test('rain develops gradually, affects grip, fades away, and reset restores the 
     if ([180, 190, 205, 216].includes(now)) snapshots.set(now, { ...weather });
   }
   assert.equal(snapshots.get(180).rain, 0);
-  assert.equal(snapshots.get(190).name, 'Light rain');
+  assert.equal(snapshots.get(190).name, '小雨');
   assert.ok(snapshots.get(190).rain > 0.99);
   assert.ok(snapshots.get(205).grip < 0.84);
-  assert.equal(snapshots.get(216).name, 'Clear');
+  assert.equal(snapshots.get(216).name, '晴');
   assert.ok(snapshots.get(216).rain < 0.00001);
   life.reset();
   assert.equal(life.weather, weather, 'consumers retain the same weather object after reset');
-  assert.deepEqual(weather, { name: 'Clear', rain: 0, grip: 1, visibility: 1 });
+  assert.deepEqual(weather, { name: '晴', rain: 0, grip: 1, visibility: 1 });
   assert.equal(scene.getObjectByName('local-rain').visible, false);
 });
 

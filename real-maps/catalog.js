@@ -5,13 +5,13 @@ import cmab from './data/beijing-cmab.json' with { type: 'json' };
 import globfp from './data/beijing-globfp.json' with { type: 'json' };
 
 export const districts = {
-  beijing: { title: 'Jinsong', city: 'Beijing', data: beijing, description: 'Ride along Jinsong West Street, from a neighborhood noodle shop to the gate of a brick apartment courtyard.' },
-  shanghai: { title: 'Caoyang First Village', city: 'Shanghai', data: shanghai, description: 'Turn off Lanxi Road and follow the lanes between the homes of Caoyang First Village.' },
-  guangzhou: { title: 'Shamian', city: 'Guangzhou', data: guangzhou, description: 'Follow the river through Shamian, park under the trees and carry your order to the arcade.' },
-  qinghe: { title: 'Qinghe Waterfront', city: 'Qinghe', data: null, description: 'Follow the road from Alley Noodles to the east bay. Other couriers wait for work along the promenade.' },
+  beijing: { title: '劲松北社区', city: '北京', data: beijing, description: '沿劲松西街跑一单，从街边的小店送到居民楼下。' },
+  shanghai: { title: '曹杨一村', city: '上海', data: shanghai, description: '从兰溪路拐进新村，沿着住宅区的小路寻找交接点。' },
+  guangzhou: { title: '荔湾沙面', city: '广州', data: guangzhou, description: '骑过沙面的树荫和临江街道，在廊下停好车，步行交餐。' },
+  qinghe: { title: '青禾海滨', city: '青禾', data: null, description: '从巷口面馆一路骑到东岸，在海滨步道遇见等单的同行。' },
 };
 const layers = { cmab, globfp };
-export const layerNames = { osm: 'OSM footprints', cmab: 'CMAB estimates', globfp: '3D-GloBFP estimates' };
+export const layerNames = { osm: 'OSM 楼廓', cmab: 'CMAB 估高', globfp: '3D-GloBFP 估高' };
 
 export function selectionFromHash(hash) {
   const params = new URLSearchParams(hash.replace(/^#/, ''));

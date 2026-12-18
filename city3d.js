@@ -82,8 +82,8 @@ function makeSign(scene, text, x, y, z, rotation, width, background, subtitle = 
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 144;
   const ctx = canvas.getContext('2d'); ctx.fillStyle = background; ctx.fillRect(0, 0, 512, 144);
   ctx.strokeStyle = '#d8cdb7'; ctx.lineWidth = 2; ctx.strokeRect(9, 9, 494, 126);
-  ctx.fillStyle = '#ede5d2'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 57px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.fillText(text, 256, subtitle ? 58 : 74, 474);
-  if (subtitle) { ctx.font = '17px sans-serif'; ctx.fillText(subtitle, 256, 111, 474); }
+  ctx.fillStyle = '#ede5d2'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 57px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.fillText(text, 256, subtitle ? 58 : 74);
+  if (subtitle) { ctx.font = '17px sans-serif'; ctx.fillText(subtitle, 256, 111); }
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: 0xffffff, emissiveIntensity: .14, roughness: .65 });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width * 144 / 512), mat); mesh.position.set(x, y, z); mesh.rotation.y = rotation; scene.add(mesh);
@@ -91,13 +91,13 @@ function makeSign(scene, text, x, y, z, rotation, width, background, subtitle = 
 
 // Service points keep their previous coordinates, preserving routes and saves.
 const DESTINATIONS = [
-  { id: 'r1', name: 'Alley Noodles', type: 'restaurant', label: 'Noodles', color: '#ed9a57', blockX: 0, blockZ: 0, lotX: 0, lotZ: 0, face: 'west', sign: '#604638', subtitle: 'HANDMADE NOODLES' },
-  { id: 'r2', name: 'Fruit Tea Shop', type: 'restaurant', label: 'Tea', color: '#74ceb4', blockX: -60, blockZ: 60, lotX: 0, lotZ: 0, face: 'west', sign: '#3e665d', subtitle: 'FRESH FRUIT TEA' },
-  { id: 'r3', name: 'Corner Bakery', type: 'restaurant', label: 'Bakery', color: '#f4cb73', blockX: 120, blockZ: -120, lotX: 0, lotZ: 0, face: 'west', sign: '#7b6246', subtitle: 'BAKERY & COFFEE' },
-  { id: 'c1', name: 'Wutong Residence', type: 'customer', label: 'Wutong Residence', color: '#a0c97c', blockX: 0, blockZ: -120, lotX: 0, lotZ: 0, face: 'west', sign: '#587359', subtitle: 'WUTONG RESIDENCE' },
-  { id: 'c2', name: 'Riverside Apartments', type: 'customer', label: 'Riverside', color: '#e8aa81', blockX: 60, blockZ: 60, lotX: 1, lotZ: 0, face: 'north', sign: '#716457', subtitle: 'RIVERSIDE APARTMENTS' },
-  { id: 'c3', name: 'Starlight Tower', type: 'customer', label: 'Starlight', color: '#adacdd', blockX: -120, blockZ: -180, lotX: 0, lotZ: 0, face: 'west', sign: '#646578', subtitle: 'STARLIGHT HOTEL' },
-  { id: 'c4', name: 'South Garden', type: 'customer', label: 'South Garden', color: '#debda4', blockX: 120, blockZ: 120, lotX: 1, lotZ: 0, face: 'north', sign: '#756451', subtitle: 'SOUTH GARDEN' },
+  { id: 'r1', name: '巷口面馆', type: 'restaurant', label: '面馆', color: '#ed9a57', blockX: 0, blockZ: 0, lotX: 0, lotZ: 0, face: 'west', sign: '#604638', subtitle: 'HANDMADE NOODLES' },
+  { id: 'r2', name: '果茶店', type: 'restaurant', label: '果茶', color: '#74ceb4', blockX: -60, blockZ: 60, lotX: 0, lotZ: 0, face: 'west', sign: '#3e665d', subtitle: 'FRESH FRUIT TEA' },
+  { id: 'r3', name: '烘焙店', type: 'restaurant', label: '烘焙', color: '#f4cb73', blockX: 120, blockZ: -120, lotX: 0, lotZ: 0, face: 'west', sign: '#7b6246', subtitle: 'BAKERY & COFFEE' },
+  { id: 'c1', name: '梧桐里', type: 'customer', label: '梧桐里', color: '#a0c97c', blockX: 0, blockZ: -120, lotX: 0, lotZ: 0, face: 'west', sign: '#587359', subtitle: 'WUTONG RESIDENCE' },
+  { id: 'c2', name: '江畔公寓', type: 'customer', label: '江畔', color: '#e8aa81', blockX: 60, blockZ: 60, lotX: 1, lotZ: 0, face: 'north', sign: '#716457', subtitle: 'RIVERSIDE APARTMENTS' },
+  { id: 'c3', name: '星光大厦', type: 'customer', label: '星光', color: '#adacdd', blockX: -120, blockZ: -180, lotX: 0, lotZ: 0, face: 'west', sign: '#646578', subtitle: 'STARLIGHT HOTEL' },
+  { id: 'c4', name: '城南小院', type: 'customer', label: '城南', color: '#debda4', blockX: 120, blockZ: 120, lotX: 1, lotZ: 0, face: 'north', sign: '#756451', subtitle: 'SOUTH GARDEN' },
 ];
 
 export function createCity(scene) {
@@ -181,6 +181,8 @@ export function createCity(scene) {
     batches.box(mats.road, coordinate, .006, 0, 15, .01, 440, 0, false);
     batches.box(mats.roadH, -16, .013, coordinate, 408, .01, 15, 0, false);
   }
+  // Keep walkable slabs separate from walls. The same dimensions drive the
+  // visible curb, a rider's ground height and the top of a resting object.
   const groundSlabs = [];
   function slab(material, x, y, z, width, height, depth, shadow = false) {
     batches.box(material, x, y, z, width, height, depth, 0, shadow);
@@ -297,7 +299,7 @@ export function createCity(scene) {
         batches.box(mats.shutter, fx, 1.66, fz, west ? .08 : 2.4, 2.1, west ? 2.4 : .08, 0, false);
         for (let slat = 0; slat < 8; slat++) batches.box(mats.metal, west ? fx - .055 : fx, .76 + slat * .25, west ? fz : fz - .055, west ? .018 : 2.4, .035, west ? 2.4 : .018, 0, false);
       }
-      if (!destination && seed % 13 === 0) makeSign(scene, ['Town Grocery', 'Rong Hardware', 'Corner Cafe', 'South Wind Books'][seed % 4], west ? minX - .12 : cx, 3.96, west ? cz : minZ - .12, west ? -Math.PI / 2 : Math.PI, 6.7, ['#52645c', '#6f5d4c', '#536165', '#706c59'][seed % 4]);
+      if (!destination && seed % 13 === 0) makeSign(scene, ['小城便利', '荣记五金', '街角咖啡', '南风书店'][seed % 4], west ? minX - .12 : cx, 3.96, west ? cz : minZ - .12, west ? -Math.PI / 2 : Math.PI, 6.7, ['#52645c', '#6f5d4c', '#536165', '#706c59'][seed % 4]);
     }
     if (destination) {
       const serviceX = west ? minX - 1.6 : cx, serviceZ = west ? cz : minZ - 1.6;
@@ -465,13 +467,13 @@ export function createCity(scene) {
   };
   update(0, 0);
   const districts = [
-    { id: 'old-town', name: 'Qinghe Old Town', x: -30, z: 30, minX: -180, maxX: 60, minZ: 0, maxZ: 60, color: '#aa9680' },
-    { id: 'deco', name: 'Starlight Hotel Quarter', x: -90, z: -90, minX: -180, maxX: 0, minZ: -180, maxZ: 0, color: '#c0b8a5' },
-    { id: 'business', name: 'Seafront Business District', x: 120, z: -100, minX: 60, maxX: 180, minZ: -180, maxZ: 0, color: '#8ca7ad' },
-    { id: 'south', name: 'Southside Neighborhood', x: 60, z: 120, minX: 0, maxX: 180, minZ: 60, maxZ: 180, color: '#9c8370' },
-    { id: 'warehouse', name: 'Southside Warehouses', x: -125, z: 120, minX: -180, maxX: 0, minZ: 60, maxZ: 180, color: '#938473' },
+    { id: 'old-town', name: '青禾老街', x: -30, z: 30, minX: -180, maxX: 60, minZ: 0, maxZ: 60, color: '#aa9680' },
+    { id: 'deco', name: '星光酒店区', x: -90, z: -90, minX: -180, maxX: 0, minZ: -180, maxZ: 0, color: '#c0b8a5' },
+    { id: 'business', name: '滨海商务区', x: 120, z: -100, minX: 60, maxX: 180, minZ: -180, maxZ: 0, color: '#8ca7ad' },
+    { id: 'south', name: '城南生活区', x: 60, z: 120, minX: 0, maxX: 180, minZ: 60, maxZ: 180, color: '#9c8370' },
+    { id: 'warehouse', name: '城南仓储区', x: -125, z: 120, minX: -180, maxX: 0, minZ: 60, maxZ: 180, color: '#938473' },
   ];
-  const districtAt = (x, z) => x >= 188 ? 'Silver Bay Waterfront' : districts.find(district => x >= district.minX && x <= district.maxX && z >= district.minZ && z <= district.maxZ)?.name || 'Qinghe Old Town';
+  const districtAt = (x, z) => x >= 188 ? '银湾海滨' : districts.find(district => x >= district.minX && x <= district.maxX && z >= district.minZ && z <= district.maxZ)?.name || '青禾老街';
   const streetscape = street.finish(locations, p => {
     const clear=(x,z,r)=>!colliders.some(c=>x>c.minX-r&&x<c.maxX+r&&z>c.minZ-r&&z<c.maxZ+r);
     const {x,z,approach:n}=p;

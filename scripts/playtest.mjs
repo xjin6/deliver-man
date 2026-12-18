@@ -14,18 +14,31 @@ const { values } = parseArgs({ options: {
   crash: { type:'boolean' },
   action: { type:'boolean' },
   interior: { type:'boolean' },
+  story: { type:'boolean' },
+  broadcast: { type:'boolean' },
   media: { type:'boolean' },
   studio: { type:'boolean' },
+  interface: { type:'boolean' },
   city: { type: 'string' }, layer: { type: 'string' }, browser: { type: 'string' },
   entry: { type: 'string' }, screenshots: { type: 'string' }, encounter: { type: 'boolean' }, landmark: { type: 'boolean' }, crowd: {type:'boolean'}, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help) {
-  console.log('node scripts/playtest.mjs [--city qinghe|beijing|shanghai|guangzhou] [--layer osm|cmab|globfp] [--encounter | --landmark | --crowd | --physics | --crash | --interior | --action | --media | --studio] [--screenshots DIR] [--entry HTML] [--browser EXECUTABLE]');
+  console.log('  --interface checks the title screen, body controls, saved looks, contextual prompts, immersive mode and quick menu.');
+  console.log('  --broadcast extends --story through the community radio finale and music player.');
+  console.log('node scripts/playtest.mjs [--city qinghe|beijing|shanghai|guangzhou] [--layer osm|cmab|globfp] [--encounter | --landmark | --crowd | --physics | --crash | --interior | --story | --action | --media | --studio] [--screenshots DIR] [--entry HTML] [--browser EXECUTABLE]');
   process.exit(0);
 }
 const allCases = [['qinghe', null], ['beijing', 'osm'], ['beijing', 'cmab'], ['beijing', 'globfp'], ['shanghai', null], ['guangzhou', null]];
+if (values.broadcast)values.story=true;
+if (values.story) {
+  if (['studio','media','action','crash','physics','crowd','landmark','encounter','interior'].some(name=>values[name]))
+    throw Error('Run --story separately from other playtests.');
+  values.city ??= 'beijing';
+  if (values.city==='beijing') values.layer ??= 'osm';
+}
 if(values.media) values.city??='qinghe';
 if(values.studio) values.city??='qinghe';
+if(values.interface){values.city??='beijing';if(values.city==='beijing')values.layer??='osm';}
 if(values.action) {
   values.city ??= 'qinghe';
   if (values.city!=='qinghe') throw Error('Run --action in Qinghe free roam.');
@@ -42,7 +55,7 @@ if (values.landmark && (!values.city || values.city === 'qinghe' || values.encou
 const layerFilter = values.layer ?? (values.landmark && values.city === 'beijing' ? 'osm' : null);
 const cases = allCases.filter(([city, layer]) => (!values.city || city === values.city) && (!layerFilter || layer === layerFilter));
 if (!cases.length) throw Error('No matching map and building source. See --help.');
-const entry = values.entry ? resolve(values.entry) : fileURLToPath(new URL('../dist/deliver-man.html', import.meta.url));
+const entry = values.entry ? resolve(values.entry) : fileURLToPath(new URL('../dist/青禾骑手日记.html', import.meta.url));
 await access(entry);
 if (values.screenshots) await mkdir(values.screenshots, { recursive: true });
 
@@ -137,7 +150,7 @@ async function exercise(page, city, layer) {
   }
   async function key(keyName, holdMs = 0) {
     const code = /^\d$/.test(keyName) ? 'Digit' + keyName : keyName.length === 1 ? 'Key' + keyName.toUpperCase() : keyName;
-    const keyCode = { Escape: 27, Enter: 13 }[keyName] ?? keyName.toUpperCase().charCodeAt(0);
+    const keyCode = { Escape:27,Enter:13,Tab:9,End:35,Home:36,ArrowRight:39,ArrowLeft:37,ArrowUp:38,ArrowDown:40 }[keyName] ?? keyName.toUpperCase().charCodeAt(0);
     const input = { key: keyName, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode };
     await call('Input.dispatchKeyEvent', { type: 'keyDown', ...input });
     if (holdMs) await delay(holdMs);
@@ -154,9 +167,13 @@ async function exercise(page, city, layer) {
     await call('Page.navigate', { url: pathToFileURL(entry).href });
     const ready = () => evaluate(`(document.querySelector('#start-button')?.disabled === false) && Boolean(window.__omGame?.getState())`);
     await until('start menu', ready, 45000);
-    if ((await state()).mapId !== city) await click(`[data-city="${city}"]`);
+    if ((await state()).mapId !== city) {
+      await click('#district-picker');
+      await click(`#city-choices [data-city="${city}"]`);
+    }
     await waitState(city, s => s.mapId === city && s.phase === 'intro', 45000);
     if (layer && (await state()).layer !== layer) {
+      await click('#district-picker');
       await click(`#building-options button[data-layer="${layer}"]`);
       await waitState(layer, s => s.mapId === city && s.layer === layer && s.phase === 'intro', 45000);
     }
@@ -178,12 +195,12 @@ async function exercise(page, city, layer) {
       return false;
     }, 170000);
   }
-  async function speak(role) {
+  async function speak(roleWord) {
     await key('e');
-    const state = await waitState('handoff dialogue', s => s.activeEncounter?.phase === 'dialogue');
-    assert.equal(state.activeEncounter.role, role, 'unexpected handoff actor');
+    await waitState('handoff dialogue', s => s.activeEncounter?.phase === 'dialogue');
+    assert.ok((await evaluate("document.querySelector('#street-kicker').textContent")).includes(roleWord), 'unexpected handoff actor');
     await delay(650);
-    await capture(role === 'clerk' ? 'merchant' : 'guard');
+    await capture(roleWord === '店员' ? 'merchant' : 'guard');
     await key('1');
     await waitState('resolved conversation', s => !s.activeEncounter);
   }
@@ -221,6 +238,7 @@ async function exercise(page, city, layer) {
       const downloads = await mkdtemp(join(tmpdir(), 'qinghe-photo-'));
       try {
         await call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+        await key('Tab');
         await click('#photo-button');
         const name = await until('in-game photo download', async () => (await readdir(downloads)).find(file => file.endsWith('.png')));
         const png = await readFile(join(downloads, name));
@@ -233,15 +251,80 @@ async function exercise(page, city, layer) {
     assert.deepEqual(errors, [], 'landmark playtest encountered a browser error');
     console.log(`  ${site.name} landmark visit passed: ${Math.round(walking.routeMetres)} m route, stopped ${gap.toFixed(2)} m from the marked street`);
   }
+  async function testInterface() {
+    const look=()=>evaluate('window.__omGame.getStats().wardrobe.profile');
+    const hidden=selector=>evaluate(`!document.querySelector(${JSON.stringify(selector)}).checkVisibility({visibilityProperty:true})`);
+    await delay(500);
+    await capture('start');
+    await click('#district-picker');
+    await capture('districts');
+    await click('#district-select .folio-close');
+    await click('#studio-start');
+    const personal=await visible('#studio-personal');
+    if(personal){
+      await click('#studio-personal');
+      await delay(550);await capture('portrait');
+    }
+    await click('[data-section="4"]');
+    await click('[data-body="heightCm"]');
+    await key('Home');await key('ArrowRight');
+    await click('[data-body="weightKg"]');await key('End');
+    await delay(550);await capture('body');
+    await click('[data-section="0"]');
+    await click('[data-work="on"]');
+    await click('[data-tint="accent"][data-color="'+0xffca20+'"]');
+    await click('#studio-apply');
+    const actual=await look();
+    assert.equal(actual.heightCm,151);
+    assert.equal(actual.weightKg,130);
+    assert.equal(actual.style,-1);
+    assert.equal(actual.accent,0xffca20);
+    assert.equal(actual.face===24,personal);
+    await openStart();
+    assert.deepEqual(await look(),actual);
+    await click('#start-button');
+    await click('.phone-close');
+    await delay(500);
+    await capture('clean');
+    assert.ok(await hidden('.cash-panel'));
+    assert.ok(await hidden('#voice-button'));
+    if(await visible('#more-nearby')){
+      await click('#more-nearby');
+      await until('unfold',()=>visible('#context-actions.unfold'));
+      await key('Escape');
+      assert.equal((await state()).phase,'playing');
+    }
+    await key('u');
+    assert.ok(await hidden('#hud'));
+    await capture('immersive');
+    await key('u');
+    assert.ok(!await hidden('#hud'));
+    await key('Tab');
+    await waitState('quick menu',s=>s.phase==='paused');
+    await click('#quick-phone');
+    await waitState('open from menu',s=>s.phase==='playing'&&s.phoneOpen);
+    await click('.phone-accept');await click('.phone-close');
+    await delay(420);await capture('order');
+    await key('Escape');await click('#pause-options');await capture('options');
+    await click('#options .folio-close');
+    await click('#resume-button');
+    await key('j');await waitState('journal',s=>s.story.open);
+    await key('j');await waitState('return',s=>!s.story.open);
+    assert.deepEqual(errors,[]);
+    console.log('  Body, workwear, saved look, immersive toggle, map selection and settings passed.');
+  }
   async function testStudio() {
     const stats=()=>evaluate('window.__omGame.getStats()');
     const saved=async()=> (await stats()).wardrobe;
     const distinct=(await stats()).population.variety;
     assert.equal(distinct.distinct,distinct.residents);
     assert.equal(distinct.styles,12);
+    await click('#start-options');
     await click('#quality-button');
+    await click('#options .folio-close');
     assert.equal((await stats()).camera.quality,'ultra');
     await click('#studio-start');
+    await click('#all-outfits');
     await click('[data-style="10"]');
     await click('[data-key="bottom"][data-shift="1"]');
     await click('[data-key="pattern"][data-shift="1"]');
@@ -283,7 +366,7 @@ async function exercise(page, city, layer) {
     await waitState('resume after cancelling',s=>s.phase==='playing');
     assert.deepEqual((await saved()).profile,expected);
     await key('g');await waitState('mounted',s=>!s.player.onFoot);
-    await key('i');await click('[data-style="1"]');await click('#studio-apply');
+    await key('i');await click('#all-outfits');await click('[data-style="1"]');await click('#studio-apply');
     assert.equal((await saved()).profile.style,1);
     await key('w',550);
     assert.ok((await state()).player.speed>0);
@@ -328,14 +411,16 @@ async function exercise(page, city, layer) {
     await delay(310);
     assert.ok(paused.paused && !paused.playing && Math.abs((await music()).elapsed-paused.elapsed)<.05);
     const before=(await stats()).camera.steady;
+    await click('#pause-options');
     await click('#stability-button');
     assert.equal((await stats()).camera.steady,!before);
     await click('#stability-button');
+    await click('#voice-button');
+    assert.ok(!(await voice()).enabled && (await music()).paused);
+    await click('#voice-button');
+    await click('#options .folio-close');
     await click('#resume-button');
     await until('resumed audio',async()=> (await music()).elapsed>paused.elapsed+.2);
-    await click('#voice-button');
-    assert.ok(!(await voice()).enabled && (await music()).playing);
-    await click('#voice-button');
     await key('l');
     await until('keyboard next track',async()=> (await music()).track===2 && (await music()).playing);
     await key('k');
@@ -421,15 +506,132 @@ async function exercise(page, city, layer) {
     assert.deepEqual(errors,[]);
     console.log('  Mouse hit, guard, retaliation, recovery, taxi and scooter control passed.');
   }
+  async function walkTo(area, condition) {
+    const w = {key:'w', code:'KeyW', windowsVirtualKeyCode:87};
+    await call('Input.dispatchKeyEvent',{type:'keyDown',...w});
+    try {await waitState(area, s=>s.interior && condition(s.interior),25000);}
+    finally {await call('Input.dispatchKeyEvent',{type:'keyUp',...w});}
+    await delay(370);
+  }
+  async function testStory() {
+    // Start at the noodle shop with an empty delivery bag. This entire route
+    // uses player inputs, including the branch choice, lift and final handoff.
+    await click('#start-button');
+    await waitState('open offers',s=>s.phase==='playing' && s.phoneOpen);
+    await click('.phone-close');
+    const opening=await waitState('free to take a story',s=>!s.phoneOpen && s.story);
+    assert.equal(opening.order,null);
+    async function track(id) {
+      await key('j');
+      const button='[data-track="'+id+'"]';
+      await until('select '+id+' in journal',()=>visible(button));
+      if (id==='tape') await capture('story-journal');
+      await click(button);
+      return waitState('tracking '+id,s=>s.story.id===id && s.story.step===0 && !s.story.open);
+    }
+    async function interact(name,answer) {
+      await waitState('ready for '+name,s=>!s.cruise && s.story.ready && !s.story.open);
+      await key('h');
+      await waitState('story dialogue at '+name,s=>s.story.open);
+      if (answer) {
+        const button='[data-answer="'+answer+'"]';
+        await until('branch options',()=>visible(button));
+        await capture('story-choice');
+        await click(button);
+      }
+      await until('continue after '+name,()=>visible('[data-continue]'));
+      await capture('story-'+name);
+      await click('[data-continue]');
+      return waitState('close '+name,s=>!s.story.open);
+    }
+    async function ride(name,arrived=s=>s.story.ready) {
+      await key('r');
+      await waitState('start cruise to '+name,s=>s.cruise || arrived(s));
+      const end=await waitState('arrive at '+name,s=>{
+        if (s.fallen) throw Error('Crashed on the way to '+name);
+        return !s.cruise && Math.abs(s.player.speed)<.4 && arrived(s);
+      },170000);
+      console.log('  Arrived at',name,end.entrance);
+      return end;
+    }
+
+    const tape=await track('tape');
+    if (!tape.story.ready) await ride('noodle shop');
+    const branch=await interact('recorder','gate');
+    assert.equal(branch.story.step,1);
+    const gate=await ride('guard post');
+    assert.equal(gate.entrance,'c2','the recorder branch should route to the guard post');
+    const finished=await interact('guard');
+    assert.ok(finished.story.done.includes('tape'));
+
+    await track('aid');
+    const pickup=await ride('medicine pickup');
+    assert.equal(pickup.entrance,'c3');
+    await capture('story-pharmacy');
+    const packed=await interact('sealed-bag');
+    assert.equal(packed.story.id,'aid');
+    assert.equal(packed.story.step,1);
+    assert.ok(packed.story.remaining>0,'collecting the sealed bag should start the game clock');
+    await ride('Hua’s building',s=>s.entrance==='c1');
+    await key('b');
+    const lobby=await waitState('Hua’s lobby',s=>s.interior?.area==='lobby');
+    assert.equal(lobby.interior.id,'c1');
+    await walkTo('lift',p=>p.atLift);
+    await key('b');
+    const landing=await waitState('Hua’s apartment',s=>s.interior?.area==='flat');
+    assert.equal(landing.interior.id,'c1');
+    assert.equal(landing.interior.floor,3);
+    await walkTo('Hua at home',p=>p.atCounter);
+    await capture('story-hua');
+    const end=await interact('medicine');
+    assert.ok(end.story.done.includes('tape') && end.story.done.includes('aid'));
+    assert.equal(end.delivered,opening.delivered,'story pickup should leave meal orders alone');
+    assert.equal(end.bagCount,opening.bagCount);
+    assert.deepEqual(errors,[],'browser errors during story progression');
+    console.log('  Recorder, gate branch, sealed medicine, lift and personal handoff passed.');
+    if (!values.broadcast) return;
+    assert.equal(end.story.answers.aid,'thanks');
+    await track('voice');
+    await interact('consent','cut');
+    await key('t');
+    await waitState('back on street',s=>!s.interior);
+    await track('signal');
+    await ride('receiver');
+    await key('h');
+    await until('FM tuner',()=>visible('[data-tuner]'));
+    assert.equal(await evaluate('document.querySelector("[data-lock]").disabled'),true);
+    for(let i=0;i<18;i++)await key('ArrowRight');
+    await waitState('receiver tuned',s=>s.story.frequency===97.3);
+    await capture('story-radio');
+    await click('[data-lock]');
+    await click('[data-continue]');
+    await key('n');
+    await ride('tea shop antenna');
+    await interact('signal-a');
+    await ride('courtyard antenna');
+    await interact('signal-b');
+    await track('air');
+    await ride('live show');
+    const finale=await interact('broadcast','both');
+    assert.equal(finale.story.answers.air,'both');
+    await key('j');
+    await capture('story-credits');
+    await click('[data-history="air"]');
+    await click('[data-radio]');
+    const music=()=>evaluate('window.__omGame.getStats().phone');
+    await until('playing the unlocked show',async()=>{
+      const m=await music();
+      return m.artist==='FM 97.3'&&m.playing&&m.elapsed>.4;
+    });
+    await key('p');
+    await click('.phone-home-button');
+    await click('.os-dock [data-app="music"]');
+    await capture('story-replay');
+    assert.deepEqual(errors,[]);
+    console.log('  All four episodes, live tuning, two night checkpoints and co-host ending passed.');
+  }
   async function testInterior() {
     const stats = () => evaluate('window.__omGame.getStats()');
-    async function walkTo(area, condition) {
-      const w = {key:'w', code:'KeyW', windowsVirtualKeyCode:87};
-      await call('Input.dispatchKeyEvent',{type:'keyDown',...w});
-      try {await waitState(area, s=>s.interior && condition(s.interior),25000);}
-      finally {await call('Input.dispatchKeyEvent',{type:'keyUp',...w});}
-      await delay(370);
-    }
     const start = await state();
     assert.equal(start.order.status,'toRestaurant');
     if(!start.entrance) await approach();
@@ -611,7 +813,11 @@ async function exercise(page, city, layer) {
     assert.equal((await stats()).propHits,0);
     if (city === 'qinghe') {
       await click('.phone-close');
+      await key('Escape');
+      await click('#pause-options');
       await click('#audio-button');
+      await click('#options .folio-close');
+      await click('#resume-button');
       const held = async (input, fn) => {
         await call('Input.dispatchKeyEvent',{type:'keyDown',...input});
         try { await fn(); } finally { await call('Input.dispatchKeyEvent',{type:'keyUp',...input}); }
@@ -697,6 +903,8 @@ async function exercise(page, city, layer) {
     errors.length = 0;
     console.log('Testing', label);
     await openStart();
+    if (values.story) { await testStory(); return; }
+    if (values.interface) { await testInterface(); return; }
     if (values.studio) { await testStudio(); return; }
     if (values.media) { await testMedia(); return; }
     if (values.action) { await testAction(); return; }
@@ -711,14 +919,14 @@ async function exercise(page, city, layer) {
     await click('.phone-close');
     if(values.interior) {await testInterior();return;}
     await approach();
-    await speak('clerk');
+    await speak('店员');
     await key('e');
     await waitState('prepared order', s => s.order?.status === 'ready', 45000);
     await key('e');
     await waitState('loaded meal', s => s.order?.status === 'delivering' && s.bagCount === 1);
     console.log('  picked up meal; riding to gate');
     await approach();
-    await speak('guard');
+    await speak('保安');
     await key('e');
     await waitState('delivered and empty bag', s => s.delivered === 1 && s.bagCount === 0);
     await capture('delivered');
@@ -740,7 +948,7 @@ async function exercise(page, city, layer) {
     await key('g');
     await waitState('remounted parked scooter', s => !s.player.onFoot);
     if (values.encounter) {
-      await until('person beside the exploration spawn', () => visible('#talk-prompt:not([hidden])'));
+      await until('person beside the exploration spawn', () => evaluate('!document.getElementById("talk-prompt").hidden'));
       await key('f');
       await waitState('voluntary street conversation', s => s.activeEncounter?.phase === 'dialogue');
       await click('[data-choice="clash"]');

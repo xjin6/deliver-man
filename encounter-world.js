@@ -2,17 +2,19 @@ import * as THREE from 'three';
 import { CITY } from './city3d.js';
 import { createCharacter } from './character-model.js';
 import { personFor } from './cast.js';
+import { guestFace,localRider } from './portraits/local.js';
+import { guest } from './portraits/scan/identity.js';
 import { createGateDesk, createParkedScooter, createPickupShelf, createTakeoutBag } from './encounter-props.js';
 import { createCourierRun } from './encounter-courier.js';
 
 const staff = {
-  r1: 'Lin', r2: 'Man', r3: 'Mai',
-  c1: 'Chen', c2: 'Zhou', c3: 'Captain Tang', c4: 'Zhao',
+  r1: '林师傅', r2: '阿满', r3: '小麦',
+  c1: '陈师傅', c2: '老周', c3: '唐队长', c4: '阿兆',
 };
 const couriers = [
-  { id: 'rider-market', name: 'Jun', placeName: 'Alley Noodles curbside', x: 8.5, z: 16.3, bikeX: 8.43, bikeZ: 13.35, heading: -.16,
+  { id: 'rider-market', name: '阿峻', placeName: '巷口面馆街沿', x: 8.5, z: 16.3, bikeX: 8.43, bikeZ: 13.35, heading: -.16,
     route: [[8.9, 14.7], [9.07, 17.5], [9.84, 19.25], [8.5, 16.3]] },
-  { id: 'rider-bay', name: 'Hai', placeName: 'East Bay Lookout', x: 197.9, z: 92.9, bikeX: 198.25, bikeZ: 91.45, heading: .28,
+  { id: 'rider-bay', name: '小海', placeName: '东岸观景平台', x: 197.9, z: 92.9, bikeX: 198.25, bikeZ: 91.45, heading: .28,
     route: [[197.12, 91.45], [197.16, 94.2], [201.4, 101.5], [197.9, 92.9]] },
 ];
 const standingMotion = new Set(['idle', 'talk', 'argue', 'scuffle', 'recoil', 'walk']);
@@ -72,7 +74,7 @@ function marker() {
   return sprite;
 }
 
-export function createEncounterWorld(scene, { locations = [], colliders = [], district = null, crowd = null, extraClear = null, parkScooter = null } = {}) {
+export function createEncounterWorld(scene, { locations = [], colliders = [], district = null, crowd = null, extraClear = null, parkScooter = null, mouth, immersive } = {}) {
   const root = new THREE.Group(); root.name = 'encounter-characters'; scene.add(root);
   const actors = [], roster = new Map(), props = [];
   let focusId = null, clock = 0;
@@ -96,6 +98,7 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
     const actor = data;
     actors.push(actor);
     const identity=personFor((district?.region??'qinghe')+'/'+actor.id,actor.role==='courier'?'rider':actor.role);
+    actor.heightCm=identity.profile.heightCm??175;
     if(actor.role==='courier'){
       const team=actor.id==='rider-bay'?0:actor.id==='rider-market'?1:2;
       identity.profile.helmet=[5,2,7][team];
@@ -116,7 +119,7 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
     const fixture = role === 'clerk' ? createPickupShelf(place.id) : createGateDesk();
     addProp(fixture, workstation.x, workstation.z, floorAt(workstation,.165), heading, role === 'clerk' ? [0, 0, 1.4, .64] : [.51, 0, 2.08, .61]);
     const route = [apron(.87, role === 'clerk' ? 3.68 : 4.4), apron(1.13, role === 'clerk' ? 1.9 : -.55), home];
-    addActor({ id: `${role}-${place.id}`, role, name: staff[place.id] || (role === 'clerk' ? 'Shop Clerk' : 'Gatekeeper'),
+    addActor({ id: `${role}-${place.id}`, role, name: staff[place.id] || (role === 'clerk' ? '值班店员' : '值班门卫'),
       locationId: place.id, placeName: place.name, ...home }, floorAt(home,.167), heading, route);
   }
   const waitingCouriers = district ? district.couriers : couriers;
@@ -130,6 +133,21 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
     site.route.map(([x, z]) => ({ x, z })));
   }
   const teaShop = locations.find(place => place.id === 'r2');
+  function teammate(entry){
+    const seat=entry.actor.id==='rider-market'?0:entry.actor.id==='rider-bay'?1:-1;
+    if(seat<0)return null;
+    const n=guest().team[seat];
+    return Number.isInteger(n)?guest().scans[n]:null;
+  }
+  function updateTeammates(){
+    for(const entry of roster.values()){
+      if(!entry.model||entry.actor.fallen||entry.actor.fight)continue;
+      const fitted=teammate(entry);
+      if((entry.scan??null)===fitted)continue;
+      entry.model.dispose();entry.model=null;entry.nextPoseAt=0;
+      entry.hand=entry.bag=null;
+    }
+  }
   const mobile = teaShop ? createCourierRun(root, teaShop, actors.length, district, crowd) : null;
   if (mobile) {
     addActor(mobile.actor, floorAt(mobile.actor,.164), Math.PI, []);
@@ -339,7 +357,10 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
         continue;
       }
       if (!entry.model) {
-        entry.model = createCharacter({ role: actor.role === 'courier' ? 'rider' : actor.role, ...entry.identity });
+        entry.scan=teammate(entry);
+        const profile=entry.scan?{...entry.identity.profile,face:guestFace+guest().scans.indexOf(entry.scan),
+          beard:0,accessory:0,skin:localRider.look.skin,mandible:0,fullness:0,alae:0,lipBow:0,nasalBridge:0,contour:0}:entry.identity.profile;
+        entry.model = createCharacter({ role: actor.role === 'courier' ? 'rider' : actor.role, ...entry.identity,profile });
         entry.model.group.name = actor.id;
         if (actor === mobile?.actor) {
           entry.bag = createTakeoutBag(); entry.bag.visible = false;
@@ -354,7 +375,7 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
       const lift = district ? district.groundHeight(actor.x,actor.z) : streetLevel(actor,entry.floor);
       avatar.position.set(actor.x, lift, actor.z);
       if (range < 21 || active || now >= entry.nextPoseAt) {
-        entry.model.update(localTime,{motion,intensity:fighting||active||entry.reaction?1:.77,
+        entry.model.update(localTime,{motion,articulation:!fighting?mouth?.(actor.id):null,intensity:fighting||active||entry.reaction?1:.77,
           speed:fighting?.speed ?? (entry.poseDt>0?entry.travelled/entry.poseDt:0),distanceMoved:entry.travelled,dt:entry.poseDt,
           carrying:!fighting&&Boolean(actor.carrying),fight:fighting?.pose});
         entry.travelled=0;entry.poseDt=0;
@@ -371,15 +392,15 @@ export function createEncounterWorld(scene, { locations = [], colliders = [], di
     }
     if (bubble) {
       const focused = !encounter && !roster.get(focusId)?.actor.fallen && roster.get(focusId);
-      bubble.visible = Boolean(focused);
+      bubble.visible = Boolean(focused)&&!immersive?.();
       if (focused) {
-        bubble.position.set(focused.actor.x, floorAt(focused.actor,focused.floor) + 2.1, focused.actor.z);
+        bubble.position.set(focused.actor.x, floorAt(focused.actor,focused.floor) + focused.actor.heightCm*.01+.29, focused.actor.z);
         bubble.scale.setScalar(.32 + distance(focused.actor, player) * .009);
       }
     }
   }
   reset();
-  return { actors, colliders: props, update, react, reset, nearest, beginFall, finishFall, setFight, mobile,
+  return { actors, colliders: props, update, react, reset, nearest, beginFall, finishFall, setFight, mobile,updateTeammates,
     get: id => roster.get(id)?.actor || null,
     setFocus(id) { focusId = id || null; },
     flagDown(player, maxDistance = 2.5) { return mobile?.flagDown(player, clock, maxDistance) || null; },

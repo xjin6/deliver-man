@@ -333,12 +333,12 @@ function labels(variant) {
       c.fillStyle = '#15272e'; c.fillRect(0, 0, 512, 128);
       c.fillStyle = '#fff0a8';
       c.font = '700 65px "PingFang SC", "Microsoft YaHei", sans-serif';
-      c.fillText(variant === 'bus' ? 'QINGHE LOOP' : 'TAXI', 256, 66, 474);
+      c.fillText(variant === 'bus' ? '青禾环线' : '出租 TAXI', 256, 66);
       c.fillStyle = '#295986'; c.fillRect(0, 128, 512, 128);
-      c.fillStyle = '#edf5f1'; c.font = '700 62px sans-serif'; c.fillText('QH A·0368', 256, 192);
+      c.fillStyle = '#edf5f1'; c.font = '700 62px sans-serif'; c.fillText('青禾 A·0368', 256, 192);
       c.fillStyle = '#eaece0'; c.fillRect(0, 256, 512, 128);
       c.fillStyle = '#36796d'; c.font = '800 68px "PingFang SC", "Microsoft YaHei", sans-serif';
-      c.fillText(variant === 'bus' ? 'QINGHE TRANSIT' : 'QINGHE EXPRESS', 256, 313, 474);
+      c.fillText(variant === 'bus' ? '青禾公交' : '青禾速递', 256, 313);
       c.font = '600 21px sans-serif'; c.fillText(variant === 'bus' ? 'QINGHE CITY TRANSIT' : 'QINGHE EXPRESS', 256, 357);
       c.fillStyle = '#e9b442'; c.fillRect(0, 384, 512, 128);
       c.fillStyle = '#253338'; c.font = '800 65px sans-serif'; c.fillText('TAXI', 256, 453);

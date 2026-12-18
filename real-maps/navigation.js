@@ -181,7 +181,7 @@ export function makeStreetNetwork(roads, index) {
   }
   const mainNodes = new Set(component.map((n) => n.id));
   const networkEdges = edges.filter((e) => mainNodes.has(e.u.id));
-  if (!networkEdges.length) throw Error('No connected streets are available within this district.');
+  if (!networkEdges.length) throw Error('这个取样范围内没有可通行的连通道路。');
   function nearestRoad(p, visible = false, visibilityIndex = index) {
     let best = null,
       dist = Infinity;

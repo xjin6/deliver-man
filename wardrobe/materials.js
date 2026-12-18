@@ -1,4 +1,21 @@
 import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,MeshStandardMaterial,CanvasTexture,SRGBColorSpace} from 'three';
+import {laceTrainers} from './trainers.js';
+
+let numbers;
+function numberTape() {
+  if(numbers)return numbers;
+  if(typeof document==='undefined')return null;
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=1280;
+  const c=canvas.getContext('2d');
+  if(!c)return null;
+  c.fillStyle='#fff0cb';c.fillRect(0,0,1024,1280);
+  c.fillStyle='#0b2325';c.textAlign='center';c.textBaseline='middle';
+  c.font='900 95px "Arial Narrow",sans-serif';
+  for(let i=0;i<40;i++) c.fillText('QH-'+String(11+i),128+i%4*256,64+Math.floor(i/4)*128,233);
+  numbers=new CanvasTexture(canvas);numbers.colorSpace=SRGBColorSpace;numbers.anisotropy=4;
+  return numbers;
+}
 
 const soles = new WeakMap();
 export function shoeShell(source,shape,work) {
@@ -16,18 +33,24 @@ export function shoeShell(source,shape,work) {
     values[i*3+1]=z;
     values[i*3+2]=Math.abs(p.getX(i));
   }
-  g.setAttribute('zone',new Float32BufferAttribute(values,3));
-  soles.set(source,g);
-  return g;
+  const result=work?g:laceTrainers(g,shape,values);
+  if(work)result.setAttribute('zone',new Float32BufferAttribute(values,3));
+  soles.set(source,result);
+  return result;
 }
-export function coloredMaterial(source,kind) {
+export function coloredMaterial(source,kind,employee=7) {
   const mat=source.clone();
   mat.color.set(0xffffff);
-  const base={value:new Color()},second={value:new Color()};
-  mat.userData.base=base;mat.userData.second=second;
-  mat.customProgramCacheKey=()=> 'courier-tailored-'+kind;
+  if(kind==='shoe')mat.side=DoubleSide;
+  const base={value:new Color()},second={value:new Color()},safety={value:new Color(0xff7028)};
+  mat.userData.base=base;mat.userData.second=second;mat.userData.safety=safety;
+  const delivery=source.name==='express-shell'||source.name==='express-under';
+  const apron=source.name==='kitchen';
+  const badge=employee!==7 && kind==='shell';
+  mat.userData.employee=employee;
+  mat.customProgramCacheKey=()=> 'courier-tailored-'+kind+(delivery?'-dispatch':apron?'-service':'')+(badge?'-staff':'');
   mat.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{fabricBase:base,fabricSecond:second});
+    Object.assign(shader.uniforms,{fabricBase:base,fabricSecond:second,fabricTrim:safety});
     let zone='';
     if(kind!=='shell'){
       zone='varying vec3 fabricZone;\n';
@@ -36,24 +59,98 @@ export function coloredMaterial(source,kind) {
     }
     const shoe=`
       float y=fabricZone.x, z=fabricZone.y;
-      float stitch=step(.72,sin(z*169.+y*148.))*smoothstep(.020,.035,y)*(1.-smoothstep(.064,.078,y))*
-        smoothstep(-.138,-.117,z)*(1.-smoothstep(-.05,-.026,z));
-      vec3 shoeColor=mix(vec3(.83,.785,.71),fabricBase,smoothstep(.021,.027,y));
-      shoeColor=mix(shoeColor,vec3(.052,.049,.047),1.-smoothstep(.008,.013,y));
-      shoeColor=mix(shoeColor,fabricSecond,stitch*.90);
-      diffuseColor.rgb=shoeColor*clamp(luma*3.2+.48,.4,1.28);
+      float sole=y-.008*(1.-smoothstep(-.20,-.156,z))-.005*smoothstep(-.012,.04,z);
+      float toe=1.-smoothstep(-.17,-.16,z+.01*sin(97.*y));
+      float heel=smoothstep(-.013,.0,z+.006*sin(62.*y));
+      float welt=1.-smoothstep(.0007,.0018,abs(sole-.023));
+      float mesh=1.-smoothstep(.00045,.0025,length(fwidth(vec2(y,z))));
+      float knurl=sin(866.*y)*cos(795.*z)*mesh;
+      float stepLine=abs(sole-.018);
+      float dash=smoothstep(-.55,-.38,cos(z*390.));
+      float panel=smoothstep(.15,.90,abs(sin((z-y*.55)*82.)));
+      vec3 shoeColor=fabricBase*(.98+.11*knurl-.42*heel-.28*toe);
+      shoeColor=mix(shoeColor,fabricSecond,.65*(1.-heel)*(1.-toe)*panel*
+        step(0.,min(.042-abs(z+.07-y*.74),.039-abs(y-.061))));
+      shoeColor=mix(shoeColor,vec3(.57,.54,.49),1.-smoothstep(.020,.023,sole));
+      shoeColor=mix(shoeColor,vec3(.035,.031,.031),1.-smoothstep(.006,.009,sole));
+      shoeColor*=1.-.41*welt-.16*(1.-smoothstep(.0004,.0016,stepLine))*dash;
+      diffuseColor.rgb=shoeColor*clamp(luma*2.68+.48,.48,1.18);
+      if(y>.4)diffuseColor.rgb=z*(y<.6?fabricBase:(y<.85?vec3(.09):vec3(.83,.79,.69)));
     `;
     const work=`
       vec3 dye=mix(fabricBase,fabricSecond,smoothstep(.41,.57,fabricZone.x));
       diffuseColor.rgb=mix(dye*clamp(luma*5.4+.42,.28,1.13),diffuseColor.rgb,smoothstep(.40,.72,luma));
+      #ifdef USE_MAP
+      ${apron?`
+        // Keep the original straps, tuck the old printed label behind
+        // the new skinned ID, and shade the raised top binding.
+        vec2 apronUV=vMapUv;
+        float bib=step(.69,apronUV.y)*step(apronUV.y,.797)*step(.09,apronUV.x)*step(apronUV.x,.305);
+        float binding=1.-smoothstep(.001,.004,abs(apronUV.y-.766));
+        diffuseColor.rgb=mix(diffuseColor.rgb,fabricBase*(.83-.32*binding),bib);
+      ` : ''}
+      #endif
     `;
     const shell=`
-      float saturated=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));
-      diffuseColor.rgb=mix(diffuseColor.rgb,fabricBase*clamp(luma*7.3+.19,.24,1.27),smoothstep(.018,.064,saturated));
+      vec3 raw=diffuseColor.rgb;
+      float teal=smoothstep(.012,.045,min(raw.g,raw.b)-raw.r);
+      float brightness=clamp(luma*9.2+.018,.05,1.28);
+      diffuseColor.rgb=mix(raw,fabricBase*brightness,teal*.97);
+      float orange=smoothstep(.05,.39,raw.r-max(raw.g,raw.b));
+      #ifdef USE_MAP
+        ${kind==='shell'?'orange*=1.-step(.56,vMapUv.y)*step(vMapUv.y,.738)*step(vMapUv.x,.333);':''}
+      #endif
+      diffuseColor.rgb=mix(diffuseColor.rgb,fabricTrim*clamp(raw.r+.004,.11,1.),orange);
     `;
-    shader.fragmentShader=zone+'uniform vec3 fabricBase; uniform vec3 fabricSecond;\n'+shader.fragmentShader.replace(
+    const field=shell+`
+      float trousers=smoothstep(.41,.57,fabricZone.x);
+      float dyed=1.-smoothstep(.21,.42,luma);
+      diffuseColor.rgb=mix(diffuseColor.rgb,fabricSecond*(.15+clamp(luma*12.,.04,1.)),trousers*dyed*.85);
+    `;
+    shader.fragmentShader=zone+'uniform vec3 fabricBase; uniform vec3 fabricSecond; uniform vec3 fabricTrim;\n'+shader.fragmentShader.replace(
       '#include <map_fragment>','#include <map_fragment>\n float luma=dot(diffuseColor.rgb,vec3(.31,.57,.12));\n'+
-      (kind==='shoe'?shoe:kind==='shell'?shell:work));
+      (kind==='shoe'?shoe:kind==='shell'?shell:delivery?field:work));
+    if(kind==='work') {
+      // A narrow diffuse occlusion term for creased fabric. The attribute
+      // is bound to the original pattern and follows the animated triangles.
+      shader.vertexShader='attribute float drapeShade; varying float vFoldShade;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\n vFoldShade=drapeShade;');
+      shader.fragmentShader='varying float vFoldShade;\n'+shader.fragmentShader.replace(
+        '#include <color_fragment>',`
+          #include <color_fragment>
+          #ifdef USE_MAP
+          float warp=1.-smoothstep(.0007,.003,length(fwidth(vMapUv)));
+          float twill=cos(dot(vMapUv,vec2(4161.,2823.))) * warp;
+          diffuseColor.rgb*=mix(1.,vFoldShade,.71)*(.978+.059*twill);
+          #endif
+        `);
+    }
+    if(delivery){
+      if(badge) {
+        shader.uniforms.badgeGrid={value:numberTape()};
+        shader.uniforms.staffIndex={value:employee-11};
+        shader.fragmentShader='uniform float staffIndex;uniform sampler2D badgeGrid;\n'+shader.fragmentShader.replace(
+          '#include <color_fragment>',`
+            #include <color_fragment>
+            #ifdef USE_MAP
+              vec2 pixel=vec2(vMapUv.x*1536.,(1.-vMapUv.y)*896.);
+              vec2 ref=(pixel-vec2(289.,296.))/vec2(130.,44.);
+              float panel=step(0.,min(ref.x,ref.y))*step(max(ref.x,ref.y),1.);
+              vec2 offset=vec2(mod(staffIndex,4.),floor(staffIndex/4.));
+              vec2 address=(offset+ref)/vec2(4.,10.);
+              diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(badgeGrid,vec2(address.x,1.-address.y)).rgb,panel);
+            #endif
+          `);
+      }
+      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        #include <emissivemap_fragment>
+        // Retroreflective piping returns a small fraction toward the camera.
+        // Exclude the cotton shell and coloured IDs from the bright trim.
+        float reflective=smoothstep(.57,.85,min(raw.r,min(raw.g,raw.b)));
+        float viewReturn=pow(max(0.,dot(normalize(vViewPosition),normal)),6.);
+        totalEmissiveRadiance+=reflective*vec3(.89,.94,.86)*(.075+.16*viewReturn);
+      `);
+    }
   };
   return mat;
 }
@@ -160,8 +257,14 @@ vec3 garment() {
     yarn*=1.+.075*twill*(1.-smoothstep(.0015,.006,length(fwidth(p))));
     float welt=83.*p.y+cos(24.*p.x)+sin(11.*p.y+21.*p.x);
     yarn*=.972+.038*sin(welt)+.021*sin(1.71*welt);
+    if((graphic==9.||graphic==12.)&&channel!=1) {
+      float needle=clamp(.5+.5*sin(530.*p.x),0.,1.);
+      float cable=sin(1239.*p.y+needle*3.7)*.6+cos(p.x*530.)*.5;
+      float weaveMask=1.-smoothstep(.0011,.0046,length(fwidth(p)));
+      yarn*=1.+cable*.19*weaveMask;
+    }
     if(channel==1) {
-      yarn*=.92+.094*sin(p.x*35.+.38*sin(42.*p.y));
+      yarn*=.952+.066*sin(p.x*35.+.38*sin(42.*p.y));
       float legFade=.6+.4*smoothstep(.07,.26,p.y);
       yarn*=legFade;
       float side=abs(cutPoint.x);
@@ -172,7 +275,7 @@ vec3 garment() {
       float outer=smoothstep(.148,.18,side);
       float knee=exp(-130.*(p.y-.495)*(p.y-.495));
       float pressed=abs(sin(83.*p.y+34.*cutPoint.x+sin(21.*p.y)));
-      yarn*=.99+.14*knee*pressed;
+      yarn*=.97+.09*knee*pressed;
       if(trousers==3.||(trousers==0.&&(graphic==7.||graphic==5.||graphic==2.))) {
         float tape=1.-smoothstep(.009,.013,line);
         yarn=mix(yarn,fibre[2],outer*(tape*.87+edge*.68));
@@ -181,7 +284,7 @@ vec3 garment() {
       }
       if(trousers==2.||trousers==4.||(trousers==0.&&(graphic==6.||graphic==8.))) {
         float wear=smoothstep(.041,.099,-cutPoint.z);
-        yarn=mix(yarn,vec3(.66,.645,.595),.13*knee*wear);
+        yarn=mix(yarn,vec3(.66,.645,.595),.055*knee*wear);
         yarn=mix(yarn,fibre[7],outer*edge*.48*woven(p.y*94.,.33));
       }
       if(trousers==4.||(trousers==0.&&graphic==8.)) {
@@ -225,8 +328,16 @@ export function makeFabric() {
           float weft=sin(1518.*p.y+sin(1242.*p.x))*cos(1657.*p.x);
           float fold=sin(92.*p.y+sin(18.*p.x+4.*p.y)*1.69+sin(p.y*17.));
           float weave=clamp(fine*weft*.45+fold*.6,-1.,1.);
-          vec3 t=normalize(cross(normal,abs(normal.x)<.95?vec3(1,0,0):vec3(0,1,0)));
-          normal=normalize(normal+t*(weave*.057));
+          // Perturb along the material gradient on the actual garment in
+          // view space. The warp direction rotates with the wearer's arm.
+          vec3 dp=dFdx(vViewPosition),dq=dFdy(vViewPosition);
+          vec3 u=cross(dq,normal),v=cross(normal,dp);
+          float det=dot(dp,u);
+          float depth=weave*.00028;
+          if((graphic==9.||graphic==12.)&&abs(vSwatch.x-1.)>.5)
+            depth+=fine*.00018*sin(530.*p.x)*sin(1239.*p.y);
+          vec3 gradient=dFdx(depth)*u+dFdy(depth)*v;
+          normal=normalize(normal+gradient*sign(det)/max(1e-9,abs(det)));
         }
       `);
   };

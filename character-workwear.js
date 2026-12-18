@@ -81,6 +81,21 @@ export function courierVestGeometry(clothing) {
     const pad=.010+.005*Math.sin(Math.PI*u)*Math.sin(Math.PI*v)+folds;
     return vertex(sample(x,y,direction),uv,direction,pad+extra);
   }
+  // Cut the actual texture extents of an ID card, clasp or badge onto the
+  // curved chest. The perimeter folds back into its stitched frame. This
+  // reuses the same sampled skin weights and the same single shell draw.
+  function hardware(x0,y0,x1,y1,lift,cols=10,rows=8) {
+    const side=x0>256?-1:1;
+    patch(cols,rows,(u,v)=>{
+      const texel=THREE.MathUtils.lerp(x0,x1,u);
+      const along=Math.abs(1-texel/256);
+      const height=.94+.535*(1-THREE.MathUtils.lerp(y1,y0,v)/896);
+      const top=1.351+.095*Math.sin(Math.PI*along*.89);
+      const seam=Math.min(u,1-u,v,1-v);
+      return panel(side,along,(height-.957)/(top-.957),'front',
+        .0008+lift*THREE.MathUtils.smoothstep(seam,0,.119));
+    },false);
+  }
   for(const direction of ['front','back']) for(const side of [-1,1]) {
     const flip=(direction==='front')===(side>0);
     patch(18,30,(u,v)=>panel(side,u,v,direction),flip);
@@ -104,6 +119,10 @@ export function courierVestGeometry(clothing) {
       return vertex(hit,uv,'up',.0085*Math.sin(Math.PI*v));
     },side>0);
   }
+  hardware(283,259,425,369,.0065,18,12);
+  hardware(332,238,377,269,.0087);
+  hardware(89,248,222,379,.0038,16,12);
+  hardware(180,200,210,230,.005);
   const mesh = new THREE.BufferGeometry();
   mesh.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   mesh.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));

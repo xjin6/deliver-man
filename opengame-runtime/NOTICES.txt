@@ -1,4 +1,4 @@
-OpenGame runtime components in Deliver Man
+OpenGame runtime components in 青禾 · 骑手日记
 
 Included: CollisionProbe.js, GameFeel.js and VfxKit.js.
 OpenGame, https://github.com/nexu-io/opengame/tree/e16c6420860e60709e63bfe8ab3bfa2dd49ee810/templates/game-kits/vendor
@@ -9,7 +9,7 @@ Qinghe modifications (2026-11-30): import the game's installed Three.js instead 
 
 # Third-Party 3D Runtime Modules Notice
 
-The Three.js runtime helper modules `VfxKit.js`, `CollisionProbe.js`, `GameFeel.js`, and `VisualKit.js` are adapted from [OpenDCAI/GameFactory-3A](https://github.com/OpenDCAI/GameFactory-3A), licensed under the Apache License 2.0 (see [LICENSE-GameFactory-3A.txt](https://github.com/nexu-io/opengame/blob/e16c6420860e60709e63bfe8ab3bfa2dd49ee810/templates/game-kits/vendor/LICENSE-GameFactory-3A.txt)).
+The Three.js runtime helper modules `VfxKit.js`, `CollisionProbe.js`, `GameFeel.js`, and `VisualKit.js` are adapted from [OpenDCAI/GameFactory-3A](https://github.com/OpenDCAI/GameFactory-3A), licensed under the Apache License 2.0 (see [LICENSE-GameFactory-3A.txt](LICENSE-GameFactory-3A.txt)).
 
 - Pinned source revision: `889fcac0dd974cf8eab64a507ece3d5c6ecba7ff` (2026-11-24)
 - Original source files:
